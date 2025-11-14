@@ -1,0 +1,205 @@
+.artifacts-panel {
+  width: 45%;
+  min-width: 400px;
+  max-width: 50%; /* Prevent panel from being too wide */
+  height: 100vh;
+  background: #1e1e1e;
+  border-left: 1px solid #333;
+  display: flex;
+  flex-direction: column;
+  color: white;
+  overflow: hidden; /* Prevent horizontal overflow */
+}
+
+.artifacts-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem;
+  border-bottom: 1px solid #333;
+  background: #252525;
+}
+
+.artifacts-title {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-weight: 600;
+  font-size: 1rem;
+}
+
+.artifact-badge {
+  padding: 3px 10px;
+  background: #10b981;
+  color: white;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.artifacts-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.artifact-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: #d1d5db;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+}
+
+.artifact-btn:hover {
+  background: #3a3a3a;
+  color: white;
+}
+
+.artifact-btn.active {
+  background: #3b82f6;
+  color: white;
+}
+
+.artifact-btn.active:hover {
+  background: #2563eb;
+}
+
+.artifact-btn.close-btn:hover {
+  background: #ef4444;
+  color: white;
+}
+
+.artifacts-content {
+  flex: 1;
+  overflow: auto;
+  position: relative;
+  max-width: 100%;
+}
+
+/* Force code to scroll horizontally in artifacts panel */
+.artifacts-content pre {
+  max-width: 100%;
+  overflow-x: auto !important;
+  white-space: pre !important;
+}
+
+.artifacts-content pre code {
+  white-space: pre !important;
+  word-break: normal !important;
+  word-wrap: normal !important;
+}
+
+.artifacts-content > div {
+  max-width: 100%;
+}
+
+.text-content {
+  padding: 1.5rem;
+  font-family: 'Courier New', monospace;
+  white-space: pre-wrap;
+  line-height: 1.6;
+  color: #e5e7eb;
+}
+
+.html-preview-iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: white;
+}
+
+/* Media Content (Images & Audio) */
+.media-content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2rem;
+  gap: 1.5rem;
+}
+
+.artifact-image {
+  max-width: 100%;
+  max-height: 70vh;
+  object-fit: contain;
+  border-radius: 12px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+  animation: fadeIn 0.5s ease;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.artifact-audio {
+  width: 100%;
+  max-width: 600px;
+  border-radius: 50px;
+  background: var(--bg-secondary);
+  padding: 1rem;
+}
+
+.media-metadata {
+  width: 100%;
+  max-width: 600px;
+  padding: 1.5rem;
+  background: var(--bg-tertiary);
+  border-radius: 12px;
+  border-left: 4px solid var(--accent-secondary);
+}
+
+.media-metadata p {
+  margin: 0.5rem 0;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+  line-height: 1.6;
+}
+
+.media-metadata strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* Scrollbar */
+.artifacts-content::-webkit-scrollbar {
+  width: 8px;
+}
+
+.artifacts-content::-webkit-scrollbar-track {
+  background: #1e1e1e;
+}
+
+.artifacts-content::-webkit-scrollbar-thumb {
+  background: #4b5563;
+  border-radius: 4px;
+}
+
+.artifacts-content::-webkit-scrollbar-thumb:hover {
+  background: #6b7280;
+}
+
+/* Responsive */
+@media (max-width: 1200px) {
+  .artifacts-panel {
+    width: 100%;
+    max-width: 100%;
+    position: fixed;
+    right: 0;
+    top: 0;
+    z-index: 100;
+  }
+}

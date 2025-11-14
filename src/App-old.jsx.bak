@@ -1,0 +1,280 @@
+import React, { useState, useEffect, useRef } from 'react';
+import Sidebar from './components/Sidebar';
+import ChatMessage from './components/ChatMessage';
+import ChatInput from './components/ChatInput';
+import Settings from './components/Settings';
+import { ClaudeService, WhisperService } from './services/claudeApi';
+import { ConversationStorage } from './services/conversationStorage';
+import { AlertCircle, Loader2 } from 'lucide-react';
+import './styles/App.css';
+
+function App() {
+  const [conversations, setConversations] = useState([]);
+  const [currentConversationId, setCurrentConversationId] = useState(null);
+  const [currentConversation, setCurrentConversation] = useState(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isStreaming, setIsStreaming] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [claudeService, setClaudeService] = useState(null);
+  const [whisperService, setWhisperService] = useState(null);
+  const [systemPrompt, setSystemPrompt] = useState('');
+  const [error, setError] = useState(null);
+
+  const messagesEndRef = useRef(null);
+  const streamingMessageRef = useRef('');
+
+  // Initialize on mount
+  useEffect(() => {
+    const savedConversations = ConversationStorage.getAllConversations();
+    setConversations(savedConversations);
+
+    // Load API keys and model
+    const claudeKey = localStorage.getItem('claude_api_key');
+    const openaiKey = localStorage.getItem('openai_api_key');
+    const savedSystemPrompt = localStorage.getItem('system_prompt') || '';
+    const savedModel = localStorage.getItem('claude_model') || 'claude-sonnet-4-20250514';
+    setSystemPrompt(savedSystemPrompt);
+
+    if (claudeKey) {
+      setClaudeService(new ClaudeService(claudeKey, savedModel));
+    }
+    if (openaiKey) {
+      setWhisperService(new WhisperService(openaiKey));
+    }
+
+    // Create or load first conversation
+    if (savedConversations.length > 0) {
+      setCurrentConversationId(savedConversations[0].id);
+      setCurrentConversation(savedConversations[0]);
+    } else {
+      handleNewConversation();
+    }
+  }, []);
+
+  // Scroll to bottom when messages change
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [currentConversation?.messages, isStreaming]);
+
+  const handleNewConversation = () => {
+    const newConv = ConversationStorage.createNewConversation();
+    const saved = ConversationStorage.saveConversation(newConv);
+    setConversations((prev) => [saved, ...prev]);
+    setCurrentConversationId(saved.id);
+    setCurrentConversation(saved);
+    setError(null);
+  };
+
+  const handleSelectConversation = (conversationId) => {
+    const conv = ConversationStorage.getConversation(conversationId);
+    setCurrentConversationId(conversationId);
+    setCurrentConversation(conv);
+    setError(null);
+  };
+
+  const handleDeleteConversation = (conversationId) => {
+    ConversationStorage.deleteConversation(conversationId);
+    const updated = ConversationStorage.getAllConversations();
+    setConversations(updated);
+
+    if (conversationId === currentConversationId) {
+      if (updated.length > 0) {
+        setCurrentConversationId(updated[0].id);
+        setCurrentConversation(updated[0]);
+      } else {
+        handleNewConversation();
+      }
+    }
+  };
+
+  const handleSaveKeys = (claudeKey, openaiKey, systemPromptText, model) => {
+    if (claudeKey) {
+      const selectedModel = model || 'claude-sonnet-4-20250514';
+      setClaudeService(new ClaudeService(claudeKey, selectedModel));
+    }
+    if (openaiKey) {
+      setWhisperService(new WhisperService(openaiKey));
+    }
+    setSystemPrompt(systemPromptText);
+  };
+
+  const updateConversationTitle = (firstUserMessage) => {
+    if (currentConversation.messages.length === 1) {
+      // First message, generate title
+      const title = firstUserMessage.length > 50
+        ? firstUserMessage.substring(0, 50) + '...'
+        : firstUserMessage;
+      ConversationStorage.updateConversationTitle(currentConversationId, title);
+
+      // Update local state
+      const updated = ConversationStorage.getAllConversations();
+      setConversations(updated);
+      const current = updated.find((c) => c.id === currentConversationId);
+      setCurrentConversation(current);
+    }
+  };
+
+  const handleSendMessage = async (text, files) => {
+    if (!claudeService) {
+      setError('Please configure your Claude API key in Settings');
+      setSettingsOpen(true);
+      return;
+    }
+
+    setError(null);
+    setIsLoading(true);
+
+    try {
+      // Prepare user message
+      let userMessageContent;
+      if (files.length > 0) {
+        userMessageContent = await claudeService.prepareMessageWithFiles(text, files);
+      } else {
+        userMessageContent = text;
+      }
+
+      const userMessage = {
+        role: 'user',
+        content: userMessageContent,
+      };
+
+      // Add user message to conversation
+      const updatedMessages = [...currentConversation.messages, userMessage];
+      const updatedConversation = {
+        ...currentConversation,
+        messages: updatedMessages,
+        updatedAt: new Date().toISOString(),
+      };
+
+      ConversationStorage.saveConversation(updatedConversation);
+      setCurrentConversation(updatedConversation);
+
+      // Update title if first message
+      const userText = typeof userMessageContent === 'string'
+        ? userMessageContent
+        : userMessageContent.find((c) => c.type === 'text')?.text || 'New Chat';
+      updateConversationTitle(userText);
+
+      // Create assistant message placeholder
+      const assistantMessage = {
+        role: 'assistant',
+        content: '',
+      };
+
+      setIsStreaming(true);
+      streamingMessageRef.current = '';
+
+      // Stream response
+      const stream = claudeService.streamMessage(
+        updatedMessages,
+        systemPrompt || null
+      );
+
+      for await (const chunk of stream) {
+        streamingMessageRef.current += chunk;
+        setCurrentConversation((prev) => ({
+          ...prev,
+          messages: [...updatedMessages, { ...assistantMessage, content: streamingMessageRef.current }],
+        }));
+      }
+
+      // Save final message
+      const finalMessages = [
+        ...updatedMessages,
+        { ...assistantMessage, content: streamingMessageRef.current },
+      ];
+      const finalConversation = {
+        ...updatedConversation,
+        messages: finalMessages,
+        updatedAt: new Date().toISOString(),
+      };
+
+      ConversationStorage.saveConversation(finalConversation);
+      setCurrentConversation(finalConversation);
+
+    } catch (err) {
+      console.error('Error sending message:', err);
+      setError(err.message || 'Failed to send message. Please check your API key.');
+    } finally {
+      setIsLoading(false);
+      setIsStreaming(false);
+    }
+  };
+
+  const handleTranscribe = async (audioBlob) => {
+    if (!whisperService) {
+      throw new Error('Please configure your OpenAI API key in Settings');
+    }
+    return await whisperService.transcribeAudio(audioBlob);
+  };
+
+  if (!currentConversation) {
+    return (
+      <div className="app-loading">
+        <Loader2 size={32} className="spinning" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="app">
+      <Sidebar
+        conversations={conversations}
+        currentConversationId={currentConversationId}
+        onSelectConversation={handleSelectConversation}
+        onNewConversation={handleNewConversation}
+        onDeleteConversation={handleDeleteConversation}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+
+      <div className="main-content">
+        <div className="messages-container">
+          {currentConversation.messages.length === 0 ? (
+            <div className="empty-state">
+              <h2>Welcome to Claude Chat</h2>
+              <p>Start a conversation with Claude by typing a message below</p>
+              {!claudeService && (
+                <button className="setup-btn" onClick={() => setSettingsOpen(true)}>
+                  <AlertCircle size={16} />
+                  Configure API Keys
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              {currentConversation.messages.map((message, index) => (
+                <ChatMessage
+                  key={index}
+                  message={message}
+                  isStreaming={isStreaming && index === currentConversation.messages.length - 1}
+                />
+              ))}
+            </>
+          )}
+          <div ref={messagesEndRef} />
+        </div>
+
+        {error && (
+          <div className="error-banner">
+            <AlertCircle size={16} />
+            {error}
+          </div>
+        )}
+
+        <ChatInput
+          onSendMessage={handleSendMessage}
+          onTranscribe={handleTranscribe}
+          disabled={isLoading || !claudeService}
+        />
+      </div>
+
+      <Settings
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        onSaveKeys={handleSaveKeys}
+      />
+    </div>
+  );
+}
+
+export default App;

@@ -1,0 +1,171 @@
+/* Theme Variables */
+:root[data-theme="light"] {
+  --bg-primary: #ffffff;
+  --bg-secondary: #f9fafb;
+  --bg-tertiary: #f3f4f6;
+  --text-primary: #111827;
+  --text-secondary: #6b7280;
+  --text-tertiary: #9ca3af;
+  --border-primary: #e5e7eb;
+  --border-secondary: #d1d5db;
+  --accent-primary: #3b82f6;
+  --accent-secondary: #8b5cf6;
+  --success: #10b981;
+  --error: #ef4444;
+  --warning: #f59e0b;
+  --code-bg: #1e1e1e;
+  --code-text: #e5e7eb;
+  --shadow: rgba(0, 0, 0, 0.1);
+}
+
+:root[data-theme="dark"] {
+  --bg-primary: #111827;
+  --bg-secondary: #1f2937;
+  --bg-tertiary: #374151;
+  --text-primary: #f9fafb;
+  --text-secondary: #d1d5db;
+  --text-tertiary: #9ca3af;
+  --border-primary: #374151;
+  --border-secondary: #4b5563;
+  --accent-primary: #60a5fa;
+  --accent-secondary: #a78bfa;
+  --success: #34d399;
+  --error: #f87171;
+  --warning: #fbbf24;
+  --code-bg: #0d1117;
+  --code-text: #e6edf3;
+  --shadow: rgba(0, 0, 0, 0.5);
+}
+
+/* Apply theme variables */
+body {
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+/* Fix text contrast in dark mode */
+:root[data-theme="dark"] .empty-state h2 {
+  color: var(--text-primary) !important;
+}
+
+:root[data-theme="dark"] .empty-state p {
+  color: var(--text-secondary) !important;
+}
+
+:root[data-theme="dark"] .message-content {
+  color: var(--text-primary) !important;
+}
+
+:root[data-theme="dark"] .message-content p,
+:root[data-theme="dark"] .message-content li,
+:root[data-theme="dark"] .message-content span {
+  color: var(--text-primary) !important;
+}
+
+:root[data-theme="dark"] .conversation-title {
+  color: var(--text-secondary) !important;
+}
+
+:root[data-theme="dark"] .conversation-item.active .conversation-title {
+  color: var(--text-primary) !important;
+}
+
+.app {
+  background: var(--bg-secondary);
+}
+
+.main-content {
+  background: var(--bg-primary);
+}
+
+.chat-header {
+  background: var(--bg-primary);
+  border-bottom: 1px solid var(--border-primary);
+}
+
+.messages-container {
+  background: var(--bg-primary);
+}
+
+.chat-message {
+  color: var(--text-primary);
+}
+
+.message-content {
+  color: var(--text-primary);
+}
+
+.user-message .message-avatar {
+  background: var(--accent-primary);
+}
+
+.assistant-message .message-avatar {
+  background: var(--accent-secondary);
+}
+
+.message-content code {
+  background: var(--bg-tertiary);
+  color: var(--error);
+}
+
+.message-content blockquote {
+  border-left-color: var(--border-secondary);
+  color: var(--text-secondary);
+}
+
+.message-content a {
+  color: var(--accent-primary);
+}
+
+.message-content th,
+.message-content td {
+  border-color: var(--border-primary);
+}
+
+.message-content th {
+  background: var(--bg-tertiary);
+}
+
+.code-block-header {
+  background: #2d3748;
+  border-bottom-color: var(--border-primary);
+}
+
+.code-language {
+  color: var(--text-tertiary);
+}
+
+.code-copy-btn {
+  background: var(--bg-tertiary);
+  border-color: var(--border-secondary);
+  color: var(--text-secondary);
+}
+
+.code-copy-btn:hover {
+  background: var(--border-secondary);
+  color: var(--text-primary);
+}
+
+.error-banner {
+  background: var(--error);
+  color: white;
+}
+
+.empty-state {
+  color: var(--text-secondary);
+}
+
+.empty-state h2 {
+  color: var(--text-primary);
+}
+
+/* Smooth transitions */
+* {
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+/* Prevent transition on page load */
+.preload * {
+  transition: none !important;
+}

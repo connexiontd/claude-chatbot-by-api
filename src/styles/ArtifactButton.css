@@ -1,0 +1,100 @@
+.artifact-button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  margin: 12px 0;
+  background: var(--bg-tertiary);
+  border: 2px solid var(--border-primary);
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  width: 100%;
+  max-width: 500px;
+}
+
+.artifact-button:hover {
+  border-color: var(--accent-secondary);
+  background: var(--bg-secondary);
+  transform: translateX(4px);
+  box-shadow: 0 4px 12px var(--shadow);
+}
+
+.artifact-button-icon {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  background: var(--accent-secondary);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+}
+
+.artifact-button:hover .artifact-button-icon {
+  background: #7c3aed;
+}
+
+.artifact-button-content {
+  flex: 1;
+  text-align: left;
+  min-width: 0;
+}
+
+.artifact-button-title {
+  font-weight: 600;
+  font-size: 14px;
+  color: var(--text-primary);
+  margin-bottom: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.artifact-button-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.artifact-button-arrow {
+  flex-shrink: 0;
+  font-size: 18px;
+  color: var(--text-tertiary);
+  transition: transform 0.2s ease;
+}
+
+.artifact-button:hover .artifact-button-arrow {
+  transform: translateX(4px);
+  color: var(--accent-secondary);
+}
+
+/* Animation when artifact is created */
+@keyframes artifactAppear {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.artifact-button {
+  animation: artifactAppear 0.3s ease-out;
+}
+
+/* Badge for artifact type */
+.artifact-type-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  background: var(--accent-primary);
+  color: white;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  border-radius: 4px;
+  margin-left: 8px;
+  letter-spacing: 0.5px;
+}
