@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { Plus, MessageSquare, Trash2, Settings, Edit2, Check, X } from 'lucide-react';
 import '../styles/Sidebar.css';
 
@@ -14,32 +14,32 @@ const Sidebar = ({
   const [editingId, setEditingId] = useState(null);
   const [editingTitle, setEditingTitle] = useState('');
 
-  const startEditing = (conversation, e) => {
+  const startEditing = useCallback((conversation, e) => {
     e.stopPropagation();
     setEditingId(conversation.id);
     setEditingTitle(conversation.title);
-  };
+  }, []);
 
-  const saveEditing = (conversationId) => {
+  const cancelEditing = useCallback(() => {
+    setEditingId(null);
+    setEditingTitle('');
+  }, []);
+
+  const saveEditing = useCallback((conversationId) => {
     if (editingTitle.trim()) {
       onRenameConversation(conversationId, editingTitle.trim());
     }
     setEditingId(null);
     setEditingTitle('');
-  };
+  }, [editingTitle, onRenameConversation]);
 
-  const cancelEditing = () => {
-    setEditingId(null);
-    setEditingTitle('');
-  };
-
-  const handleKeyDown = (e, conversationId) => {
+  const handleKeyDown = useCallback((e, conversationId) => {
     if (e.key === 'Enter') {
       saveEditing(conversationId);
     } else if (e.key === 'Escape') {
       cancelEditing();
     }
-  };
+  }, [saveEditing, cancelEditing]);
   return (
     <div className="sidebar">
       <div className="sidebar-header">
@@ -128,4 +128,5 @@ const Sidebar = ({
   );
 };
 
-export default Sidebar;
+// Memoize to prevent re-renders when conversations list doesn't change
+export default React.memo(Sidebar);

@@ -1,0 +1,193 @@
+╔═══════════════════════════════════════════════════════════════════╗
+║         CLAUDE CHATBOT PRO - INSTALADOR COMPLETO                  ║
+║                    Versión 1.0                                    ║
+╚═══════════════════════════════════════════════════════════════════╝
+
+📦 CONTENIDO DE ESTE PAQUETE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+✓ Aplicación completa de chatbot con Claude
+✓ Generación de imágenes (DALL-E 3)
+✓ Text-to-Speech con 6 voces
+✓ Búsqueda web con deep research
+✓ Modo thinking y PC Tools
+✓ Scripts de backup/restore automáticos
+✓ Documentación completa
+
+
+🚀 INSTALACIÓN RÁPIDA (3 PASOS)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1️⃣  EXTRAER EL ARCHIVO
+   - Descomprime este ZIP en tu carpeta home:
+     Linux/Mac: ~/claude-chatbot
+     Windows: C:\Users\TuUsuario\claude-chatbot
+
+2️⃣  INSTALAR DEPENDENCIAS
+   - Abre una terminal en la carpeta del proyecto
+   - Ejecuta: npm install
+   - Espera 1-2 minutos
+
+3️⃣  INICIAR LA APLICACIÓN
+   Necesitas 2 terminales:
+
+   Terminal 1 (Frontend):
+   $ npm run dev
+
+   Terminal 2 (Backend):
+   $ node server.js
+
+   Abre en navegador: http://localhost:5173
+
+
+📋 REQUISITOS DEL SISTEMA
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+✓ Node.js 18+ (https://nodejs.org/)
+✓ npm (incluido con Node.js)
+✓ 200MB de espacio en disco
+✓ Conexión a internet
+
+
+🔑 CONFIGURAR API KEYS (PRIMERA VEZ)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Abre la aplicación en tu navegador
+2. Click en "Configure API Keys"
+3. Ingresa tus claves:
+
+   Anthropic API (REQUERIDO):
+   → https://console.anthropic.com/
+
+   OpenAI API (OPCIONAL - para DALL-E/TTS):
+   → https://platform.openai.com/api-keys
+
+4. Las claves se guardan en tu navegador (localStorage)
+
+
+✨ CARACTERÍSTICAS PRINCIPALES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+🧠 Claude AI con modo thinking
+🎨 Generación de imágenes (DALL-E 3)
+🔊 Text-to-Speech (6 voces)
+🌐 Web search con análisis profundo
+⌨️  Atajos de teclado completos
+💬 Editar y regenerar mensajes
+🔍 Búsqueda en conversaciones
+📝 Artefactos inteligentes
+🛠️  PC Tools (ejecutar comandos)
+
+
+⌨️  ATAJOS DE TECLADO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+?        Abrir menú de ayuda
+Ctrl+N   Nueva conversación
+Ctrl+F   Buscar en conversación
+Ctrl+B   Toggle sidebar
+Ctrl+I   Focus en input
+Ctrl+,   Abrir settings
+Escape   Cerrar diálogos / Detener streaming
+
+
+💾 HACER BACKUP DE TU PROYECTO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Linux/Mac:
+$ ./backup.sh
+
+Windows:
+> node backup.js
+
+Se creará en: ~/claude-chatbot-backups/
+o en: C:\Users\TuUsuario\claude-chatbot-backups\
+
+
+🔄 RESTAURAR DESDE BACKUP
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Linux/Mac:
+$ ./restore.sh nombre-del-backup.tar.gz
+
+Luego:
+$ npm install
+$ npm run dev (Terminal 1)
+$ node server.js (Terminal 2)
+
+
+🐛 SOLUCIÓN DE PROBLEMAS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+❌ "Port 5173 is in use"
+→ Vite usa automáticamente el siguiente puerto disponible
+→ Revisa la terminal para ver qué puerto está usando
+
+❌ "node_modules not found"
+→ Ejecuta: npm install
+
+❌ "API key invalid"
+→ Verifica que copiaste la clave completa
+→ Asegúrate de tener créditos en tu cuenta
+
+❌ "Web search not working"
+→ DuckDuckGo tiene rate limiting
+→ Espera 1-4 horas o reinicia tu router
+
+❌ "Cannot find module"
+→ Borra node_modules/
+→ Ejecuta: npm install
+
+
+📁 ESTRUCTURA DEL PROYECTO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+claude-chatbot/
+├── src/                    # Código fuente React
+│   ├── components/         # Componentes UI
+│   ├── services/          # Lógica de negocio
+│   ├── hooks/             # Custom hooks
+│   └── styles/            # Estilos CSS
+├── server.js              # Backend Express
+├── package.json           # Dependencias
+├── backup.sh              # Script de backup
+├── restore.sh             # Script de restore
+├── README.md              # Guía rápida
+└── SETUP_GUIDE.md         # Guía completa
+
+
+📖 DOCUMENTACIÓN COMPLETA
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Lee los archivos incluidos:
+• README.md - Inicio rápido
+• SETUP_GUIDE.md - Guía completa con todas las funciones
+• FEATURES.md - Lista detallada de características
+
+
+🔒 SEGURIDAD Y PRIVACIDAD
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+✓ Las API keys se guardan en localStorage del navegador
+✓ NUNCA se suben a Git ni se comparten
+✓ Las conversaciones son locales (no se envían a ningún servidor)
+✓ El código es de código abierto y auditable
+
+
+📞 SOPORTE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Lee esta guía primero
+2. Revisa SETUP_GUIDE.md
+3. Presiona "?" en la aplicación para ver ayuda
+4. Revisa los logs en la carpeta logs/
+
+
+═══════════════════════════════════════════════════════════════════
+
+¡Disfruta tu chatbot de Claude! 🚀
+
+Generado con Claude Code
+https://claude.com/claude-code
+
+═══════════════════════════════════════════════════════════════════

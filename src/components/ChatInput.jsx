@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef } from 'react';
 import { Send, Paperclip, Mic, MicOff, X, Loader2 } from 'lucide-react';
 import '../styles/ChatInput.css';
 
@@ -12,12 +12,13 @@ const ChatInput = ({ onSendMessage, disabled, onTranscribe }) => {
   const mediaRecorderRef = useRef(null);
   const audioChunksRef = useRef([]);
 
-  useEffect(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = textareaRef.current.scrollHeight + 'px';
+  // Auto-resize textarea - called directly on input to avoid useEffect overhead
+  const handleTextareaResize = (textarea) => {
+    if (textarea) {
+      textarea.style.height = 'auto';
+      textarea.style.height = textarea.scrollHeight + 'px';
     }
-  }, [input]);
+  };
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -145,7 +146,10 @@ const ChatInput = ({ onSendMessage, disabled, onTranscribe }) => {
         <textarea
           ref={textareaRef}
           value={input}
-          onChange={(e) => setInput(e.target.value)}
+          onChange={(e) => {
+            setInput(e.target.value);
+            handleTextareaResize(e.target);
+          }}
           onKeyDown={handleKeyDown}
           placeholder={isTranscribing ? "Transcribing..." : "Message Claude..."}
           disabled={disabled || isTranscribing}

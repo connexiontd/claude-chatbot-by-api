@@ -335,6 +335,7 @@ function App() {
       }
 
       const userMessage = {
+        id: `msg-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
         role: 'user',
         content: userMessageContent,
       };
@@ -427,6 +428,7 @@ function App() {
       let continueLoop = true;
       while (continueLoop) {
         const assistantMessage = {
+          id: `msg-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
           role: 'assistant',
           content: '',
           toolUses: []
@@ -583,6 +585,7 @@ function App() {
             // Add tool result messages for Claude
             for (const { toolUse, result } of toolResults) {
               updatedMessages.push({
+                id: `msg-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
                 role: 'user',
                 content: [
                   {
@@ -951,9 +954,12 @@ function App() {
                 const isLastAssistantMessage = message.role === 'assistant' &&
                   index === currentConversation.messages.map(m => m.role).lastIndexOf('assistant');
 
+                // Use message.id if available, fallback to index for old messages
+                const messageKey = message.id || `msg-legacy-${index}`;
+
                 return (
                   <div
-                    key={index}
+                    key={messageKey}
                     ref={el => messageRefs.current[index] = el}
                   >
                     <ChatMessage
@@ -966,7 +972,7 @@ function App() {
                     />
                     {message.toolResults && message.toolResults.map((toolResult, toolIndex) => (
                       <ToolResult
-                        key={`tool-${index}-${toolIndex}`}
+                        key={`tool-${messageKey}-${toolIndex}`}
                         toolUse={toolResult.toolUse}
                         result={toolResult.result}
                       />

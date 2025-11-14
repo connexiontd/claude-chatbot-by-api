@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
@@ -59,11 +59,18 @@ const ChatMessage = ({
   const [showActions, setShowActions] = useState(false);
   const [showInlineArtifact, setShowInlineArtifact] = useState(false);
 
-  // Detect artifacts in message
-  const text = typeof message.content === 'string'
-    ? message.content
-    : message.content[0]?.text || '';
-  const artifacts = !isUser ? parseArtifacts(text) : [];
+  // Extract text content (memoized to avoid recalculation)
+  const text = useMemo(() => {
+    return typeof message.content === 'string'
+      ? message.content
+      : message.content[0]?.text || '';
+  }, [message.content]);
+
+  // Detect artifacts in message (memoized to avoid expensive regex on every render)
+  const artifacts = useMemo(() => {
+    return !isUser ? parseArtifacts(text) : [];
+  }, [isUser, text]);
+
   const hasArtifacts = artifacts.length > 0;
 
   // Check if artifact is large enough to auto-open panel
@@ -226,4 +233,13 @@ const ChatMessage = ({
   );
 };
 
-export default ChatMessage;
+// Memoize component to prevent unnecessary re-renders
+// Only re-render if message content, streaming state, or position changes
+export default React.memo(ChatMessage, (prevProps, nextProps) => {
+  return (
+    prevProps.message.content === nextProps.message.content &&
+    prevProps.isStreaming === nextProps.isStreaming &&
+    prevProps.isLastAssistantMessage === nextProps.isLastAssistantMessage &&
+    prevProps.message.autoAudio === nextProps.message.autoAudio
+  );
+});
