@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { X, Key, Check, Cpu, Lock, AlertTriangle } from 'lucide-react';
+import { X, Key, Check, Cpu, Lock, AlertTriangle, HardDrive, FolderOpen, Upload } from 'lucide-react';
 import '../styles/Settings.css';
+import { backupService } from '../services/backupService';
+import { ConversationStorage } from '../services/conversationStorage';
 
 const CLAUDE_MODELS = [
   {
@@ -31,7 +33,15 @@ const Settings = ({ isOpen, onClose, onSaveKeys }) => {
   const [systemPrompt, setSystemPrompt] = useState('');
   const [selectedModel, setSelectedModel] = useState('claude-sonnet-4-20250514');
   const [sudoPassword, setSudoPassword] = useState('');
+  const [temperature, setTemperature] = useState(1.0);
+  const [topP, setTopP] = useState(1.0);
   const [saved, setSaved] = useState(false);
+  const [validationError, setValidationError] = useState('');
+  const [localBackupEnabled, setLocalBackupEnabled] = useState(false);
+  const [backupStatus, setBackupStatus] = useState(null);
+  const [isBackendAvailable, setIsBackendAvailable] = useState(false);
+  const [isBackingUpAll, setIsBackingUpAll] = useState(false);
+  const [backupAllResult, setBackupAllResult] = useState(null);
 
   useEffect(() => {
     if (isOpen) {
@@ -40,21 +50,110 @@ const Settings = ({ isOpen, onClose, onSaveKeys }) => {
       const savedOpenaiKey = localStorage.getItem('openai_api_key') || '';
       const savedSystemPrompt = localStorage.getItem('system_prompt') || '';
       const savedModel = localStorage.getItem('claude_model') || 'claude-sonnet-4-20250514';
+      const savedTemperature = localStorage.getItem('claude_temperature');
+      const savedTopP = localStorage.getItem('claude_top_p');
       setClaudeApiKey(savedClaudeKey);
       setOpenaiApiKey(savedOpenaiKey);
       setSystemPrompt(savedSystemPrompt);
       setSelectedModel(savedModel);
+      setTemperature(savedTemperature ? parseFloat(savedTemperature) : 1.0);
+      setTopP(savedTopP ? parseFloat(savedTopP) : 1.0);
       setSaved(false);
+      setValidationError('');
+
+      // Check backup status
+      loadBackupStatus();
     }
   }, [isOpen]);
 
+  const loadBackupStatus = async () => {
+    // Check if backend is available
+    const available = await backupService.isBackendAvailable();
+    setIsBackendAvailable(available);
+
+    if (available) {
+      const status = await backupService.checkStatus();
+      if (status) {
+        setBackupStatus(status);
+        setLocalBackupEnabled(status.enabled);
+      }
+    }
+  };
+
+  const handleToggleBackup = async (enabled) => {
+    const success = await backupService.toggleBackup(enabled);
+    if (success) {
+      setLocalBackupEnabled(enabled);
+      await loadBackupStatus();
+    }
+  };
+
+  const handleBackupAllExisting = async () => {
+    setIsBackingUpAll(true);
+    setBackupAllResult(null);
+
+    try {
+      // Get all conversations from localStorage
+      const conversations = ConversationStorage.getAllConversations();
+
+      if (conversations.length === 0) {
+        setBackupAllResult({ success: true, message: 'No conversations to backup' });
+        setIsBackingUpAll(false);
+        return;
+      }
+
+      // Backup all at once
+      const result = await backupService.backupAllConversations(conversations);
+      setBackupAllResult(result);
+
+      // Reload status to show updated stats
+      await loadBackupStatus();
+    } catch (error) {
+      setBackupAllResult({ success: false, error: error.message });
+    } finally {
+      setIsBackingUpAll(false);
+
+      // Clear result after 5 seconds
+      setTimeout(() => setBackupAllResult(null), 5000);
+    }
+  };
+
   const handleSave = () => {
+    // Reset previous validation error
+    setValidationError('');
+
+    // Validate Claude API key
+    if (claudeApiKey && !claudeApiKey.startsWith('sk-ant-')) {
+      setValidationError('Invalid Claude API key. It should start with "sk-ant-"');
+      return;
+    }
+
+    // Validate OpenAI API key (if provided)
+    if (openaiApiKey && !openaiApiKey.startsWith('sk-')) {
+      setValidationError('Invalid OpenAI API key. It should start with "sk-"');
+      return;
+    }
+
+    // Validate temperature and top_p ranges
+    if (temperature < 0 || temperature > 1) {
+      setValidationError('Temperature must be between 0 and 1');
+      return;
+    }
+
+    if (topP < 0 || topP > 1) {
+      setValidationError('Top P must be between 0 and 1');
+      return;
+    }
+
+    // All validations passed, save settings
     localStorage.setItem('claude_api_key', claudeApiKey);
     localStorage.setItem('openai_api_key', openaiApiKey);
     localStorage.setItem('system_prompt', systemPrompt);
     localStorage.setItem('claude_model', selectedModel);
+    localStorage.setItem('claude_temperature', temperature.toString());
+    localStorage.setItem('claude_top_p', topP.toString());
     // NOTE: sudoPassword is NOT saved to localStorage for security
-    onSaveKeys(claudeApiKey, openaiApiKey, systemPrompt, selectedModel, sudoPassword);
+    onSaveKeys(claudeApiKey, openaiApiKey, systemPrompt, selectedModel, sudoPassword, temperature, topP);
     setSaved(true);
     setTimeout(() => {
       onClose();
@@ -118,6 +217,44 @@ const Settings = ({ isOpen, onClose, onSaveKeys }) => {
           </div>
 
           <div className="settings-section">
+            <label htmlFor="temperature">
+              Temperature: {temperature.toFixed(2)}
+            </label>
+            <input
+              id="temperature"
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value={temperature}
+              onChange={(e) => setTemperature(parseFloat(e.target.value))}
+              className="settings-slider"
+            />
+            <p className="settings-help">
+              Controls randomness: 0 is focused and deterministic, 1 is more creative and varied (default: 1.0)
+            </p>
+          </div>
+
+          <div className="settings-section">
+            <label htmlFor="top-p">
+              Top P: {topP.toFixed(2)}
+            </label>
+            <input
+              id="top-p"
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value={topP}
+              onChange={(e) => setTopP(parseFloat(e.target.value))}
+              className="settings-slider"
+            />
+            <p className="settings-help">
+              Nucleus sampling: lower values are more focused, higher values allow more diversity (default: 1.0)
+            </p>
+          </div>
+
+          <div className="settings-section">
             <label htmlFor="openai-key">
               <Key size={16} />
               OpenAI API Key (for voice transcription)
@@ -177,6 +314,118 @@ const Settings = ({ isOpen, onClose, onSaveKeys }) => {
               Custom instructions for Claude's behavior
             </p>
           </div>
+
+          <div className="settings-section backup-section">
+            <label>
+              <HardDrive size={16} />
+              Local Backup System
+            </label>
+
+            {!isBackendAvailable ? (
+              <div className="backup-unavailable">
+                <AlertTriangle size={16} />
+                <div>
+                  <p><strong>Backend Not Available</strong></p>
+                  <p className="settings-help">
+                    The backup backend (server.js) is not running. Start it with:
+                    <code>node server.js</code>
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="backup-toggle-container">
+                  <button
+                    className={`backup-toggle-btn ${localBackupEnabled ? 'enabled' : 'disabled'}`}
+                    onClick={() => handleToggleBackup(!localBackupEnabled)}
+                  >
+                    <div className="backup-toggle-icon">
+                      <FolderOpen size={18} />
+                    </div>
+                    <div className="backup-toggle-content">
+                      <div className="backup-toggle-title">
+                        {localBackupEnabled ? '✅ Backup Enabled' : '⚪ Backup Disabled'}
+                      </div>
+                      <div className="backup-toggle-description">
+                        {localBackupEnabled
+                          ? 'Conversations are being saved to local file system'
+                          : 'Click to enable automatic backup of conversations'}
+                      </div>
+                    </div>
+                    <div className="backup-toggle-switch">
+                      <div className={`backup-toggle-slider ${localBackupEnabled ? 'on' : 'off'}`} />
+                    </div>
+                  </button>
+                </div>
+
+                {localBackupEnabled && (
+                  <div className="backup-action-container">
+                    <button
+                      className="backup-all-btn"
+                      onClick={handleBackupAllExisting}
+                      disabled={isBackingUpAll}
+                    >
+                      <Upload size={16} />
+                      {isBackingUpAll ? 'Backing up...' : 'Backup All Existing Conversations'}
+                    </button>
+
+                    {backupAllResult && (
+                      <div className={`backup-result ${backupAllResult.success ? 'success' : 'error'}`}>
+                        {backupAllResult.success ? (
+                          <>
+                            <Check size={14} />
+                            {backupAllResult.message || `✅ Backed up ${backupAllResult.successCount} conversations`}
+                          </>
+                        ) : (
+                          <>
+                            <AlertTriangle size={14} />
+                            {backupAllResult.error || 'Backup failed'}
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {localBackupEnabled && backupStatus && (
+                  <div className="backup-stats">
+                    <div className="backup-stat">
+                      <span className="backup-stat-label">Conversations:</span>
+                      <span className="backup-stat-value">{backupStatus.stats.conversations}</span>
+                    </div>
+                    <div className="backup-stat">
+                      <span className="backup-stat-label">Attachments:</span>
+                      <span className="backup-stat-value">{backupStatus.stats.attachments}</span>
+                    </div>
+                    {backupStatus.stats.lastBackup && (
+                      <div className="backup-stat">
+                        <span className="backup-stat-label">Last Backup:</span>
+                        <span className="backup-stat-value">
+                          {new Date(backupStatus.stats.lastBackup).toLocaleString()}
+                        </span>
+                      </div>
+                    )}
+                    <div className="backup-location">
+                      <code>{backupStatus.backupDir}</code>
+                    </div>
+                  </div>
+                )}
+
+                <p className="settings-help">
+                  <strong>📁 Local Backup:</strong> When enabled, all conversations and attachments
+                  are automatically saved to your file system in real-time. This provides an additional
+                  layer of data security beyond browser localStorage.
+                </p>
+              </>
+            )}
+          </div>
+
+          {validationError && (
+            <div className="settings-validation-error">
+              <AlertTriangle size={16} />
+              <span>{validationError}</span>
+            </div>
+          )}
         </div>
 
         <div className="settings-footer">

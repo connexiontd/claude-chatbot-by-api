@@ -104,6 +104,38 @@ export const TOOLS = [
       },
       required: ['path']
     }
+  },
+  {
+    name: 'web_search',
+    description: 'Search the web using DuckDuckGo (with Google fallback). Returns a list of search results with titles, URLs, and snippets. Use this to find current information, research topics, or discover resources online.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        query: {
+          type: 'string',
+          description: 'The search query (e.g., "latest JavaScript frameworks 2024", "how to install Docker")'
+        },
+        max_results: {
+          type: 'number',
+          description: 'Maximum number of results to return (default: 10, max: 20)'
+        }
+      },
+      required: ['query']
+    }
+  },
+  {
+    name: 'read_url',
+    description: 'Fetch and read the content from a URL. Extracts the main text content from web pages, removing ads and navigation. Use this to read articles, documentation, or any web content that the user references.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        url: {
+          type: 'string',
+          description: 'The URL to fetch and read (must start with http:// or https://)'
+        }
+      },
+      required: ['url']
+    }
   }
 ];
 
@@ -149,6 +181,12 @@ export class ToolExecutor {
           break;
         case 'list_directory':
           result = await this.listDirectory(toolInput);
+          break;
+        case 'web_search':
+          result = await this.webSearch(toolInput);
+          break;
+        case 'read_url':
+          result = await this.readURL(toolInput);
           break;
         default:
           throw new Error(`Unknown tool: ${toolName}`);
@@ -321,5 +359,76 @@ export class ToolExecutor {
     });
 
     return await response.json();
+  }
+
+  async webSearch(input) {
+    const { query, max_results = 10 } = input;
+
+    const response = await fetch('http://localhost:3001/api/web-search', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query, maxResults: max_results })
+    });
+
+    if (!response.ok) {
+      throw new Error(`Web search failed: ${response.status}`);
+    }
+
+    const data = await response.json();
+
+    // Format results for Claude
+    if (data.success && data.results && data.results.length > 0) {
+      const formattedResults = data.results.map((r, i) =>
+        `${i + 1}. ${r.title}\n   URL: ${r.url}\n   ${r.snippet || ''}`
+      ).join('\n\n');
+
+      return {
+        success: true,
+        stdout: `Found ${data.results.length} results for "${query}":\n\n${formattedResults}`,
+        results: data.results
+      };
+    } else {
+      return {
+        success: false,
+        error: data.error || 'No results found',
+        stdout: `No results found for "${query}"`
+      };
+    }
+  }
+
+  async readURL(input) {
+    const { url } = input;
+
+    // Validate URL
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      throw new Error('URL must start with http:// or https://');
+    }
+
+    const response = await fetch('http://localhost:3001/api/fetch-url', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url })
+    });
+
+    if (!response.ok) {
+      throw new Error(`Failed to fetch URL: ${response.status}`);
+    }
+
+    const data = await response.json();
+
+    if (data.success) {
+      return {
+        success: true,
+        stdout: `Content from ${url}:\n\n${data.content}`,
+        title: data.title,
+        content: data.content
+      };
+    } else {
+      return {
+        success: false,
+        error: data.error || 'Failed to fetch URL',
+        stdout: `Failed to fetch content from ${url}: ${data.error || 'Unknown error'}`
+      };
+    }
   }
 }

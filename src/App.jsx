@@ -5,23 +5,21 @@ import ChatInput from './components/ChatInput';
 import Settings from './components/Settings';
 import ArtifactsPanel from './components/ArtifactsPanel';
 import ToolResult from './components/ToolResult';
-import RestartDialog from './components/RestartDialog';
-import SudoPasswordDialog from './components/SudoPasswordDialog';
 import ThemeToggle from './components/ThemeToggle';
 import AdvancedOptionsMenu from './components/AdvancedOptionsMenu';
 import AudioGenerationDialog from './components/AudioGenerationDialog';
 import SearchBar from './components/SearchBar';
 import HelpMenu from './components/HelpMenu';
+import Tools from './components/Tools';
+import WelcomeScreen from './components/WelcomeScreen';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
 import { ClaudeService, WhisperService, DallEService, TTSService, GPTService } from './services/claudeApi';
 import { WebSearchService } from './services/webSearch';
 import { Base64Utils } from './services/base64Utils';
 import { ConversationStorage } from './services/conversationStorage';
-import { TOOLS, ToolExecutor } from './services/tools';
-import { SELF_IMPROVEMENT_TOOLS, SelfImprovementExecutor, SELF_IMPROVEMENT_SYSTEM_PROMPT } from './services/selfImprovementTools';
 import { AI_GENERATION_TOOLS, AIGenerationExecutor } from './services/aiGenerationTools';
 import { parseArtifacts, removeArtifactTags, ARTIFACT_SYSTEM_PROMPT } from './services/artifactParser';
-import { AlertCircle, Loader2, Wrench, Sparkles, Sliders, Volume2, StopCircle, Search } from 'lucide-react';
+import { AlertCircle, Loader2, Sliders, Volume2, StopCircle, Search, ChevronDown, Settings as SettingsIcon, MoreHorizontal, Home } from 'lucide-react';
 import './styles/App.css';
 
 function App() {
@@ -41,18 +39,10 @@ function App() {
   const [ttsService, setTTSService] = useState(null);
   const [gptService, setGPTService] = useState(null);
   const [webSearchService] = useState(new WebSearchService());
-  const [toolExecutor] = useState(new ToolExecutor());
-  const [selfImprovementExecutor] = useState(new SelfImprovementExecutor());
   const [aiGenerationExecutor, setAIGenerationExecutor] = useState(null);
   const [systemPrompt, setSystemPrompt] = useState('');
   const [error, setError] = useState(null);
   const [currentArtifact, setCurrentArtifact] = useState(null);
-  const [toolsEnabled, setToolsEnabled] = useState(false);
-  const [selfImprovementMode, setSelfImprovementMode] = useState(false);
-  const [restartDialogOpen, setRestartDialogOpen] = useState(false);
-  const [sudoDialogOpen, setSudoDialogOpen] = useState(false);
-  const [sudoCommand, setSudoCommand] = useState('');
-  const [sudoPendingAction, setSudoPendingAction] = useState(null);
   const [advancedOptions, setAdvancedOptions] = useState({
     thinkingMode: false,
     imageGeneration: false,
@@ -63,6 +53,9 @@ function App() {
     autoTTSVoice: 'alloy',
     autoTTSSpeed: 1.0
   });
+  const [editingText, setEditingText] = useState('');
+  const [toolsViewOpen, setToolsViewOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
 
   const messagesEndRef = useRef(null);
   const messagesContainerRef = useRef(null);
@@ -81,20 +74,20 @@ function App() {
     const openaiKey = localStorage.getItem('openai_api_key');
     const savedSystemPrompt = localStorage.getItem('system_prompt') || '';
     const savedModel = localStorage.getItem('claude_model') || 'claude-sonnet-4-20250514';
-    const savedToolsEnabled = localStorage.getItem('tools_enabled') === 'true';
-    const savedSelfImprovementMode = localStorage.getItem('self_improvement_mode') === 'true';
+    const savedTemperature = localStorage.getItem('claude_temperature');
+    const savedTopP = localStorage.getItem('claude_top_p');
     const savedAdvancedOptions = localStorage.getItem('advanced_options');
 
     setSystemPrompt(savedSystemPrompt);
-    setToolsEnabled(savedToolsEnabled);
-    setSelfImprovementMode(savedSelfImprovementMode);
 
     if (savedAdvancedOptions) {
       setAdvancedOptions(JSON.parse(savedAdvancedOptions));
     }
 
     if (claudeKey) {
-      setClaudeService(new ClaudeService(claudeKey, savedModel));
+      const temperature = savedTemperature ? parseFloat(savedTemperature) : 1.0;
+      const topP = savedTopP ? parseFloat(savedTopP) : 1.0;
+      setClaudeService(new ClaudeService(claudeKey, savedModel, temperature, topP));
     }
     if (openaiKey) {
       const whisper = new WhisperService(openaiKey);
@@ -112,12 +105,17 @@ function App() {
       setAIGenerationExecutor(aiGenExecutor);
     }
 
-    // Create or load first conversation
+    // Load first conversation if available, or create empty one for WelcomeScreen
     if (savedConversations.length > 0) {
       setCurrentConversationId(savedConversations[0].id);
       setCurrentConversation(savedConversations[0]);
     } else {
-      handleNewConversation();
+      // Create and SAVE empty conversation to show WelcomeScreen
+      const emptyConversation = ConversationStorage.createNewConversation();
+      ConversationStorage.saveConversation(emptyConversation);
+      setConversations([emptyConversation]);
+      setCurrentConversationId(emptyConversation.id);
+      setCurrentConversation(emptyConversation);
     }
   }, []);
 
@@ -129,6 +127,18 @@ function App() {
     }
     localStorage.setItem('advanced_options', JSON.stringify(advancedOptions));
   }, [advancedOptions, claudeService]);
+
+  // Close dropdowns when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event) => {
+      if (!event.target.closest('.header-dropdown')) {
+        setMoreMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   // Detect if user scrolled up
   useEffect(() => {
@@ -151,16 +161,31 @@ function App() {
   useEffect(() => {
     // Only auto-scroll if user hasn't scrolled up manually
     if (!userScrolledUp.current && messagesEndRef.current) {
-      // Use requestAnimationFrame for smoother scroll during streaming
-      requestAnimationFrame(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-      });
+      // Check if last message has an artifact
+      const lastMessage = currentConversation?.messages?.[currentConversation.messages.length - 1];
+      const hasArtifact = lastMessage?.artifact;
+
+      // Don't auto-scroll during artifact generation (prevents jumping)
+      // Only scroll when streaming is complete OR message has no artifact
+      if (!isStreaming || !hasArtifact) {
+        // Use requestAnimationFrame for smoother scroll
+        requestAnimationFrame(() => {
+          messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+        });
+      }
     }
   }, [currentConversation?.messages, isStreaming]);
 
   // Keyboard shortcut for search (Ctrl+F)
   useEffect(() => {
     const handleKeyDown = (e) => {
+      // Don't trigger shortcuts when user is typing in an input field
+      const isInputField = e.target.tagName === 'INPUT' ||
+                           e.target.tagName === 'TEXTAREA' ||
+                           e.target.isContentEditable;
+
+      if (isInputField) return;
+
       if ((e.ctrlKey || e.metaKey) && e.key === 'f') {
         e.preventDefault();
         setSearchBarOpen(true);
@@ -181,8 +206,36 @@ function App() {
     setCurrentArtifact(null);
   };
 
+  const handleGoHome = () => {
+    // Look for an existing empty conversation to show WelcomeScreen
+    const emptyConv = conversations.find(conv => conv.messages.length === 0);
+
+    if (emptyConv) {
+      // Switch to existing empty conversation
+      setCurrentConversationId(emptyConv.id);
+      setCurrentConversation(emptyConv);
+      setError(null);
+      setCurrentArtifact(null);
+    } else {
+      // No empty conversation found, create a new one
+      handleNewConversation();
+    }
+  };
+
   const handleSelectConversation = (conversationId) => {
+    // Flush any pending saves first to ensure we have the latest data
+    ConversationStorage._flushPendingSaves();
+
     const conv = ConversationStorage.getConversation(conversationId);
+
+    // Validate conversation exists
+    if (!conv) {
+      console.error(`Conversation ${conversationId} not found`);
+      setError('Conversation not found. Creating new conversation.');
+      handleNewConversation();
+      return;
+    }
+
     setCurrentConversationId(conversationId);
     setCurrentConversation(conv);
     setError(null);
@@ -190,17 +243,25 @@ function App() {
   };
 
   const handleDeleteConversation = (conversationId) => {
-    ConversationStorage.deleteConversation(conversationId);
-    const updated = ConversationStorage.getAllConversations();
-    setConversations(updated);
+    try {
+      // Flush pending saves before deletion
+      ConversationStorage._flushPendingSaves();
 
-    if (conversationId === currentConversationId) {
-      if (updated.length > 0) {
-        setCurrentConversationId(updated[0].id);
-        setCurrentConversation(updated[0]);
-      } else {
-        handleNewConversation();
+      ConversationStorage.deleteConversation(conversationId);
+      const updated = ConversationStorage.getAllConversations();
+      setConversations(updated);
+
+      if (conversationId === currentConversationId) {
+        if (updated.length > 0) {
+          setCurrentConversationId(updated[0].id);
+          setCurrentConversation(updated[0]);
+        } else {
+          handleNewConversation();
+        }
       }
+    } catch (error) {
+      console.error('Error deleting conversation:', error);
+      setError('Failed to delete conversation. Please try again.');
     }
   };
 
@@ -215,10 +276,145 @@ function App() {
     }
   };
 
-  const handleSaveKeys = (claudeKey, openaiKey, systemPromptText, model, sudoPassword) => {
+  const handleDownloadConversation = (conversation) => {
+    // Format conversation as plain text
+    let textContent = `# ${conversation.title}\n`;
+    textContent += `Created: ${new Date(conversation.createdAt).toLocaleString()}\n`;
+    textContent += `Last Updated: ${new Date(conversation.updatedAt).toLocaleString()}\n`;
+    textContent += `Messages: ${conversation.messages.length}\n`;
+    textContent += `\n${'='.repeat(80)}\n\n`;
+
+    conversation.messages.forEach((message, index) => {
+      const role = message.role === 'user' ? 'USER' : 'CLAUDE';
+      textContent += `[${role}]\n`;
+
+      if (typeof message.content === 'string') {
+        textContent += message.content + '\n';
+      } else if (Array.isArray(message.content)) {
+        message.content.forEach(block => {
+          if (block.type === 'text') {
+            textContent += block.text + '\n';
+          } else if (block.type === 'tool_use') {
+            textContent += `\n[Tool: ${block.name}]\n`;
+            textContent += `Input: ${JSON.stringify(block.input, null, 2)}\n`;
+          } else if (block.type === 'tool_result') {
+            textContent += `\n[Tool Result]\n`;
+            textContent += `${JSON.stringify(block.content, null, 2)}\n`;
+          }
+        });
+      }
+
+      textContent += `\n${'-'.repeat(80)}\n\n`;
+    });
+
+    // Create download
+    const blob = new Blob([textContent], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${conversation.title.replace(/[^a-z0-9]/gi, '_')}_${conversation.id}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDownloadSummary = async (conversation) => {
+    if (!claudeService) {
+      alert('Please configure your Claude API key in Settings first.');
+      return;
+    }
+
+    try {
+      // Show loading indicator
+      setIsLoading(true);
+
+      // Format conversation for summary
+      let conversationText = '';
+      conversation.messages.forEach(msg => {
+        const role = msg.role === 'user' ? 'User' : 'Claude';
+        if (typeof msg.content === 'string') {
+          conversationText += `${role}: ${msg.content}\n\n`;
+        } else if (Array.isArray(msg.content)) {
+          msg.content.forEach(block => {
+            if (block.type === 'text') {
+              conversationText += `${role}: ${block.text}\n\n`;
+            }
+          });
+        }
+      });
+
+      // Truncate if too long (keep last 100k chars for context)
+      if (conversationText.length > 100000) {
+        conversationText = '...[earlier messages truncated]...\n\n' + conversationText.slice(-100000);
+      }
+
+      // Create summary request using Haiku (most economical)
+      const summaryService = new ClaudeService(
+        localStorage.getItem('claude_api_key'),
+        'claude-3-haiku-20240307', // Haiku - most economical
+        1.0,
+        1.0
+      );
+
+      const summaryPrompt = `Please provide a comprehensive summary of this conversation. Include:
+1. Main topics discussed
+2. Key decisions or conclusions
+3. Important technical details
+4. Action items or next steps (if any)
+
+Format the summary in clear markdown with sections.
+
+Conversation:
+${conversationText}`;
+
+      // Use streaming to avoid timeout
+      let summary = '';
+      const stream = summaryService.streamMessage([
+        { role: 'user', content: summaryPrompt }
+      ]);
+
+      for await (const chunk of stream) {
+        if (chunk.type === 'text') {
+          summary += chunk.content;
+        }
+      }
+
+      // Create summary document
+      let summaryDoc = `# ${conversation.title} - AI Summary\n\n`;
+      summaryDoc += `**Generated**: ${new Date().toLocaleString()}\n`;
+      summaryDoc += `**Model**: Claude 3 Haiku\n`;
+      summaryDoc += `**Original Messages**: ${conversation.messages.length}\n\n`;
+      summaryDoc += `${'='.repeat(80)}\n\n`;
+      summaryDoc += summary;
+      summaryDoc += `\n\n${'='.repeat(80)}\n\n`;
+      summaryDoc += `*Summary generated by Claude 3 Haiku*\n`;
+
+      // Download
+      const blob = new Blob([summaryDoc], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${conversation.title.replace(/[^a-z0-9]/gi, '_')}_summary.md`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      setIsLoading(false);
+    } catch (error) {
+      console.error('Error generating summary:', error);
+      alert('Failed to generate summary: ' + error.message);
+      setIsLoading(false);
+    }
+  };
+
+  const handleSaveKeys = (claudeKey, openaiKey, systemPromptText, model, sudoPassword, temperature, topP) => {
     if (claudeKey) {
       const selectedModel = model || 'claude-sonnet-4-20250514';
-      setClaudeService(new ClaudeService(claudeKey, selectedModel));
+      const temp = temperature !== undefined ? temperature : 1.0;
+      const tp = topP !== undefined ? topP : 1.0;
+      setClaudeService(new ClaudeService(claudeKey, selectedModel, temp, tp));
     }
     if (openaiKey) {
       const whisper = new WhisperService(openaiKey);
@@ -237,15 +433,13 @@ function App() {
     }
     setSystemPrompt(systemPromptText);
 
-    // Set sudo password in toolExecutor (stored in memory only)
-    if (sudoPassword) {
-      toolExecutor.setSudoPassword(sudoPassword);
-    } else {
-      toolExecutor.clearSudoPassword();
-    }
+    // Note: sudo password handling removed as toolExecutor is not implemented
+    // If needed in future, implement proper tool executor
   };
 
   const updateConversationTitle = (firstUserMessage) => {
+    if (!currentConversation || !currentConversation.messages) return;
+
     if (currentConversation.messages.length === 1) {
       const title = firstUserMessage.length > 50
         ? firstUserMessage.substring(0, 50) + '...'
@@ -255,7 +449,9 @@ function App() {
       const updated = ConversationStorage.getAllConversations();
       setConversations(updated);
       const current = updated.find((c) => c.id === currentConversationId);
-      setCurrentConversation(current);
+      if (current) {
+        setCurrentConversation(current);
+      }
     }
   };
 
@@ -350,6 +546,7 @@ function App() {
 
       ConversationStorage.saveConversation(updatedConversation);
       setCurrentConversation(updatedConversation);
+      setConversations(ConversationStorage.getAllConversations());
 
       // Update title if first message
       const userText = typeof userMessageContent === 'string'
@@ -369,9 +566,6 @@ function App() {
 
       // Prepare system prompt with artifacts and mode support
       let fullSystemPrompt = systemPrompt + '\n\n' + ARTIFACT_SYSTEM_PROMPT;
-      if (selfImprovementMode) {
-        fullSystemPrompt += '\n\n' + SELF_IMPROVEMENT_SYSTEM_PROMPT;
-      }
 
       // Add AI capabilities prompt if enabled
       if (hasAICapabilities && aiGenerationExecutor) {
@@ -389,16 +583,10 @@ function App() {
         fullSystemPrompt += capabilitiesPrompt;
       }
 
-      // Select tools based on mode and advanced options
+      // Select tools based on advanced options
       let selectedTools = [];
-      if (selfImprovementMode) {
-        selectedTools = [...SELF_IMPROVEMENT_TOOLS];
-      } else if (toolsEnabled) {
-        selectedTools = [...TOOLS];
-      }
 
       // Add AI Generation tools if any capability is enabled
-
       if (hasAICapabilities && aiGenerationExecutor) {
         // Add enabled tools
         AI_GENERATION_TOOLS.forEach(tool => {
@@ -440,12 +628,19 @@ function App() {
         // Clean messages before sending to API (remove extra fields like toolUses, toolResults)
         const cleanedMessages = cleanMessagesForAPI(updatedMessages);
 
+        // Configure thinking mode if enabled
+        const thinkingConfig = advancedOptions.thinkingMode ? {
+          type: 'enabled',
+          budget_tokens: 10000 // Allow up to 10k tokens for thinking
+        } : null;
+
         // Stream response with tools if enabled
         const stream = claudeService.streamMessage(
           cleanedMessages,
           fullSystemPrompt,
           selectedTools,
-          signal
+          signal,
+          thinkingConfig
         );
 
         let currentToolUse = null;
@@ -496,8 +691,16 @@ function App() {
           // Check for artifacts
           const artifacts = parseArtifacts(assistantMessage.content);
           if (artifacts.length > 0) {
-            setCurrentArtifact(artifacts[0]);
+            const artifact = artifacts[0];
+            assistantMessage.artifact = artifact; // Store artifact in message
             assistantMessage.content = removeArtifactTags(assistantMessage.content);
+
+            // Auto-open only for media artifacts (image/audio), not code
+            const isMediaArtifact = artifact.type === 'image' || artifact.type === 'audio';
+            if (isMediaArtifact) {
+              setCurrentArtifact(artifact);
+            }
+            // Code artifacts will show as icon and open on click
           }
 
           // Auto TTS for responses (if enabled and no tool uses)
@@ -550,26 +753,12 @@ function App() {
               toolUses.map(async (toolUse) => {
                 let result;
 
-                // Determine which executor to use
-                const isAIGenerationTool = ['generate_image', 'generate_speech', 'web_search'].includes(toolUse.name);
+                // Use AI Generation Executor
+                result = await aiGenerationExecutor.executeTool(toolUse.name, toolUse.input);
 
-                if (isAIGenerationTool && aiGenerationExecutor) {
-                  // Use AI Generation Executor
-                  result = await aiGenerationExecutor.executeTool(toolUse.name, toolUse.input);
-
-                  // Auto-create artifact if one was generated
-                  if (result.success && result.artifact) {
-                    setCurrentArtifact(result.artifact);
-                  }
-                } else {
-                  // Use regular or self-improvement executor
-                  const executor = selfImprovementMode ? selfImprovementExecutor : toolExecutor;
-                  result = await executor.executeTool(toolUse.name, toolUse.input);
-
-                  // Check if restart is required
-                  if (result.requiresRestart && selfImprovementMode) {
-                    setRestartDialogOpen(true);
-                  }
+                // Auto-create artifact if one was generated
+                if (result.success && result.artifact) {
+                  setCurrentArtifact(result.artifact);
                 }
 
                 return {
@@ -619,6 +808,7 @@ function App() {
 
       ConversationStorage.saveConversation(finalConversation);
       setCurrentConversation(finalConversation);
+      setConversations(ConversationStorage.getAllConversations());
 
     } catch (err) {
       // Handle abort separately (user clicked stop)
@@ -704,67 +894,29 @@ function App() {
     }
   };
 
-  const toggleTools = () => {
-    const newValue = !toolsEnabled;
-    setToolsEnabled(newValue);
-    localStorage.setItem('tools_enabled', newValue.toString());
 
-    // Can't have both modes enabled
-    if (newValue && selfImprovementMode) {
-      setSelfImprovementMode(false);
-      localStorage.setItem('self_improvement_mode', 'false');
-    }
-  };
+  // Delete message handler
+  const handleDeleteMessage = async (messageToDelete) => {
+    if (!currentConversation || isStreaming) return;
 
-  const toggleSelfImprovementMode = () => {
-    const newValue = !selfImprovementMode;
-    setSelfImprovementMode(newValue);
-    localStorage.setItem('self_improvement_mode', newValue.toString());
+    // Find the message index
+    const messageIndex = currentConversation.messages.findIndex(
+      msg => msg.id === messageToDelete.id || msg === messageToDelete
+    );
 
-    // Can't have both modes enabled
-    if (newValue && toolsEnabled) {
-      setToolsEnabled(false);
-      localStorage.setItem('tools_enabled', 'false');
-    }
-  };
+    if (messageIndex === -1) return;
 
-  const handleRestartConfirm = () => {
-    selfImprovementExecutor.clearPendingRestarts();
-    setRestartDialogOpen(false);
-  };
+    // Remove this message and all after it
+    const updatedMessages = currentConversation.messages.slice(0, messageIndex);
+    const updatedConversation = {
+      ...currentConversation,
+      messages: updatedMessages,
+      updatedAt: Date.now()
+    };
 
-  const handleRestartCancel = () => {
-    setRestartDialogOpen(false);
-  };
-
-  const handleSudoConfirm = async (password, rememberSession) => {
-    if (rememberSession) {
-      toolExecutor.setSudoPassword(password);
-    }
-
-    setSudoDialogOpen(false);
-
-    // Re-execute the pending action with sudo
-    if (sudoPendingAction) {
-      try {
-        const result = await toolExecutor.executeBashCommand(
-          { command: sudoCommand, reason: 'Re-executing with sudo' },
-          true // useSudo = true
-        );
-        sudoPendingAction(result);
-      } catch (error) {
-        console.error('Error executing sudo command:', error);
-      } finally {
-        setSudoPendingAction(null);
-        setSudoCommand('');
-      }
-    }
-  };
-
-  const handleSudoCancel = () => {
-    setSudoDialogOpen(false);
-    setSudoPendingAction(null);
-    setSudoCommand('');
+    ConversationStorage.saveConversation(updatedConversation);
+    setCurrentConversation(updatedConversation);
+    setConversations(ConversationStorage.getAllConversations());
   };
 
   // Edit message handler
@@ -783,24 +935,30 @@ function App() {
       ? messageToEdit.content
       : messageToEdit.content[0]?.text || '';
 
-    // Set as input for editing
-    const inputElement = document.querySelector('.chat-input textarea');
-    if (inputElement) {
-      inputElement.value = text;
-      inputElement.focus();
+    // Set as input for editing using React state
+    setEditingText(text);
 
-      // Remove messages from this point forward
-      const updatedMessages = currentConversation.messages.slice(0, messageIndex);
-      const updatedConversation = {
-        ...currentConversation,
-        messages: updatedMessages,
-        updatedAt: Date.now()
-      };
+    // Remove messages from this point forward
+    const updatedMessages = currentConversation.messages.slice(0, messageIndex);
+    const updatedConversation = {
+      ...currentConversation,
+      messages: updatedMessages,
+      updatedAt: Date.now()
+    };
 
-      ConversationStorage.saveConversation(updatedConversation);
-      setCurrentConversation(updatedConversation);
-      setConversations(ConversationStorage.getAllConversations());
-    }
+    ConversationStorage.saveConversation(updatedConversation);
+    setCurrentConversation(updatedConversation);
+    setConversations(ConversationStorage.getAllConversations());
+
+    // Focus textarea after a short delay to ensure render
+    setTimeout(() => {
+      const inputElement = document.querySelector('.chat-textarea');
+      if (inputElement) {
+        inputElement.focus();
+        // Scroll to end of text
+        inputElement.setSelectionRange(text.length, text.length);
+      }
+    }, 100);
   };
 
   // Regenerate response handler
@@ -833,9 +991,21 @@ function App() {
 
     setCurrentConversation(updatedConversation);
     ConversationStorage.saveConversation(updatedConversation);
+    setConversations(ConversationStorage.getAllConversations());
 
-    // Resend the last user message
-    await handleSendMessage(lastUserMessage.content, true);
+    // Extract text from message content (handle both string and array formats)
+    let messageText = '';
+    if (typeof lastUserMessage.content === 'string') {
+      messageText = lastUserMessage.content;
+    } else if (Array.isArray(lastUserMessage.content)) {
+      const textBlock = lastUserMessage.content.find(block => block.type === 'text');
+      messageText = textBlock ? textBlock.text : '';
+    }
+
+    // Resend the last user message (without files, just regenerate)
+    if (messageText) {
+      await handleSendMessage(messageText, []);
+    }
   };
 
   // Keyboard shortcuts
@@ -886,127 +1056,162 @@ function App() {
         onNewConversation={handleNewConversation}
         onDeleteConversation={handleDeleteConversation}
         onRenameConversation={handleRenameConversation}
+        onDownloadConversation={handleDownloadConversation}
+        onDownloadSummary={handleDownloadSummary}
         onOpenSettings={() => setSettingsOpen(true)}
       />
 
       <div className="main-content">
         <div className="chat-header">
           <button
-            className={`tools-toggle ${toolsEnabled ? 'active' : ''}`}
-            onClick={toggleTools}
-            title={toolsEnabled ? 'Disable PC Tools' : 'Enable PC Tools'}
+            className="home-button"
+            onClick={handleGoHome}
+            title="Ir al Dashboard"
           >
-            <Wrench size={16} />
-            <span>PC Tools: {toolsEnabled ? 'ON' : 'OFF'}</span>
+            <Home size={16} />
+            <span>Home</span>
           </button>
+
           <button
-            className={`tools-toggle self-improvement ${selfImprovementMode ? 'active' : ''}`}
-            onClick={toggleSelfImprovementMode}
-            title={selfImprovementMode ? 'Disable Self-Improvement Mode' : 'Enable Self-Improvement Mode'}
+            className={`tools-toggle ${toolsViewOpen ? 'active' : ''}`}
+            onClick={() => setToolsViewOpen(!toolsViewOpen)}
+            title={toolsViewOpen ? 'Back to Chat' : 'Open Tools'}
           >
-            <Sparkles size={16} />
-            <span>Self-Improve: {selfImprovementMode ? 'ON' : 'OFF'}</span>
+            <SettingsIcon size={16} />
+            <span>{toolsViewOpen ? 'Back to Chat' : 'Herramientas'}</span>
           </button>
-          <button
-            className="tools-toggle advanced-options-btn"
-            onClick={() => setAdvancedOptionsOpen(true)}
-            title="Advanced Options"
-          >
-            <Sliders size={16} />
-            <span>Advanced</span>
-          </button>
-          <button
-            className="tools-toggle"
-            onClick={() => setAudioDialogOpen(true)}
-            title="Generate Audio (Text-to-Speech)"
-            disabled={!ttsService}
-          >
-            <Volume2 size={16} />
-            <span>Generate Audio</span>
-          </button>
-          <button
-            className="tools-toggle"
-            onClick={() => setSearchBarOpen(true)}
-            title="Search in conversation (Ctrl+F)"
-          >
-            <Search size={16} />
-            <span>Search</span>
-          </button>
+
+          {/* More Options Dropdown */}
+          <div className="header-dropdown">
+            <button
+              className="tools-toggle"
+              onClick={() => {
+                setMoreMenuOpen(!moreMenuOpen);
+              }}
+              title="More Options"
+            >
+              <MoreHorizontal size={16} />
+              <span>More</span>
+              <ChevronDown size={14} className={`dropdown-icon ${moreMenuOpen ? 'open' : ''}`} />
+            </button>
+            {moreMenuOpen && (
+              <div className="dropdown-menu">
+                <button
+                  className="dropdown-item"
+                  onClick={() => {
+                    setAdvancedOptionsOpen(true);
+                    setMoreMenuOpen(false);
+                  }}
+                >
+                  <Sliders size={16} />
+                  <span>Advanced Settings</span>
+                </button>
+                <button
+                  className="dropdown-item"
+                  onClick={() => {
+                    setAudioDialogOpen(true);
+                    setMoreMenuOpen(false);
+                  }}
+                  disabled={!ttsService}
+                >
+                  <Volume2 size={16} />
+                  <span>Generate Audio</span>
+                </button>
+                <button
+                  className="dropdown-item"
+                  onClick={() => {
+                    setSearchBarOpen(true);
+                    setMoreMenuOpen(false);
+                  }}
+                >
+                  <Search size={16} />
+                  <span>Search (Ctrl+F)</span>
+                </button>
+              </div>
+            )}
+          </div>
+
           <ThemeToggle />
         </div>
 
-        <div className="messages-container" ref={messagesContainerRef}>
-          {currentConversation.messages.length === 0 ? (
-            <div className="empty-state">
-              <h2>Welcome to Claude Chat Pro</h2>
-              <p>Start a conversation with Claude. Enable PC Tools for system operations.</p>
-              {!claudeService && (
-                <button className="setup-btn" onClick={() => setSettingsOpen(true)}>
-                  <AlertCircle size={16} />
-                  Configure API Keys
-                </button>
+        {toolsViewOpen ? (
+          <Tools />
+        ) : (
+          <>
+            <div className="messages-container" ref={messagesContainerRef}>
+              {currentConversation.messages.length === 0 ? (
+                <WelcomeScreen onStartChat={() => {
+                  // Just close WelcomeScreen - conversation already exists
+                  // User can start typing in the chat input
+                  document.querySelector('.chat-input textarea')?.focus();
+                }} />
+              ) : (
+                <>
+                  {currentConversation.messages.map((message, index) => {
+                    // Find last assistant message
+                    const isLastAssistantMessage = message.role === 'assistant' &&
+                      index === currentConversation.messages.map(m => m.role).lastIndexOf('assistant');
+
+                    // Use message.id if available, fallback to index for old messages
+                    const messageKey = message.id || `msg-legacy-${index}`;
+
+                    return (
+                      <div
+                        key={messageKey}
+                        ref={el => messageRefs.current[index] = el}
+                      >
+                        <ChatMessage
+                          message={message}
+                          isStreaming={isStreaming && index === currentConversation.messages.length - 1}
+                          onArtifactClick={setCurrentArtifact}
+                          onEdit={handleEditMessage}
+                          onDelete={handleDeleteMessage}
+                          onRegenerate={handleRegenerateResponse}
+                          isLastAssistantMessage={isLastAssistantMessage}
+                        />
+                        {message.toolResults && message.toolResults.map((toolResult, toolIndex) => (
+                          <ToolResult
+                            key={`tool-${messageKey}-${toolIndex}`}
+                            toolUse={toolResult.toolUse}
+                            result={toolResult.result}
+                          />
+                        ))}
+                      </div>
+                    );
+                  })}
+                </>
               )}
+              <div ref={messagesEndRef} />
             </div>
-          ) : (
-            <>
-              {currentConversation.messages.map((message, index) => {
-                // Find last assistant message
-                const isLastAssistantMessage = message.role === 'assistant' &&
-                  index === currentConversation.messages.map(m => m.role).lastIndexOf('assistant');
 
-                // Use message.id if available, fallback to index for old messages
-                const messageKey = message.id || `msg-legacy-${index}`;
+            {/* Stop streaming button */}
+            {isStreaming && (
+              <div className="stop-streaming-container">
+                <button className="stop-streaming-btn" onClick={handleStopStreaming}>
+                  <StopCircle size={20} />
+                  <span>Stop Generating</span>
+                </button>
+              </div>
+            )}
 
-                return (
-                  <div
-                    key={messageKey}
-                    ref={el => messageRefs.current[index] = el}
-                  >
-                    <ChatMessage
-                      message={message}
-                      isStreaming={isStreaming && index === currentConversation.messages.length - 1}
-                      onArtifactClick={setCurrentArtifact}
-                      onEdit={handleEditMessage}
-                      onRegenerate={handleRegenerateResponse}
-                      isLastAssistantMessage={isLastAssistantMessage}
-                    />
-                    {message.toolResults && message.toolResults.map((toolResult, toolIndex) => (
-                      <ToolResult
-                        key={`tool-${messageKey}-${toolIndex}`}
-                        toolUse={toolResult.toolUse}
-                        result={toolResult.result}
-                      />
-                    ))}
-                  </div>
-                );
-              })}
-            </>
-          )}
-          <div ref={messagesEndRef} />
-        </div>
+            {error && (
+              <div className="error-banner">
+                <AlertCircle size={16} />
+                {error}
+              </div>
+            )}
 
-        {/* Stop streaming button */}
-        {isStreaming && (
-          <div className="stop-streaming-container">
-            <button className="stop-streaming-btn" onClick={handleStopStreaming}>
-              <StopCircle size={20} />
-              <span>Stop Generating</span>
-            </button>
-          </div>
+            <ChatInput
+              onSendMessage={handleSendMessage}
+              onTranscribe={handleTranscribe}
+              onStopStreaming={handleStopStreaming}
+              disabled={isLoading || !claudeService}
+              isStreaming={isStreaming}
+              editingText={editingText}
+              onClearEditingText={() => setEditingText('')}
+            />
+          </>
         )}
-
-        {error && (
-          <div className="error-banner">
-            <AlertCircle size={16} />
-            {error}
-          </div>
-        )}
-
-        <ChatInput
-          onSendMessage={handleSendMessage}
-          onTranscribe={handleTranscribe}
-          disabled={isLoading || !claudeService}
-        />
       </div>
 
       {currentArtifact && (
@@ -1022,19 +1227,6 @@ function App() {
         onSaveKeys={handleSaveKeys}
       />
 
-      <RestartDialog
-        isOpen={restartDialogOpen}
-        pendingChanges={selfImprovementExecutor.getPendingRestarts()}
-        onConfirm={handleRestartConfirm}
-        onCancel={handleRestartCancel}
-      />
-
-      <SudoPasswordDialog
-        isOpen={sudoDialogOpen}
-        command={sudoCommand}
-        onConfirm={handleSudoConfirm}
-        onCancel={handleSudoCancel}
-      />
 
       {advancedOptionsOpen && (
         <AdvancedOptionsMenu

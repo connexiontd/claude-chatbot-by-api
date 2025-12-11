@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Test - Backup de Conversaciones Existentes</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      max-width: 900px;
+      margin: 30px auto;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    .container {
+      background: white;
+      border-radius: 10px;
+      padding: 30px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    }
+    h1 {
+      color: #333;
+      border-bottom: 3px solid #8b5cf6;
+      padding-bottom: 10px;
+    }
+    .section {
+      margin: 20px 0;
+      padding: 15px;
+      background: #f9f9f9;
+      border-left: 4px solid #8b5cf6;
+      border-radius: 4px;
+    }
+    button {
+      padding: 12px 24px;
+      border: none;
+      border-radius: 5px;
+      cursor: pointer;
+      font-size: 16px;
+      margin: 10px 5px;
+      font-weight: 500;
+      transition: all 0.2s;
+    }
+    .primary-btn {
+      background: #8b5cf6;
+      color: white;
+    }
+    .primary-btn:hover {
+      background: #7c3aed;
+    }
+    .success-btn {
+      background: #10b981;
+      color: white;
+    }
+    .danger-btn {
+      background: #ef4444;
+      color: white;
+    }
+    .info {
+      background: #e0e7ff;
+      padding: 15px;
+      border-radius: 5px;
+      margin: 15px 0;
+      border-left: 4px solid #6366f1;
+    }
+    .success {
+      background: #d1fae5;
+      padding: 15px;
+      border-radius: 5px;
+      margin: 15px 0;
+      border-left: 4px solid #10b981;
+      color: #065f46;
+    }
+    .error {
+      background: #fee2e2;
+      padding: 15px;
+      border-radius: 5px;
+      margin: 15px 0;
+      border-left: 4px solid #ef4444;
+      color: #991b1b;
+    }
+    .stat {
+      display: inline-block;
+      padding: 10px 20px;
+      margin: 5px;
+      background: #f3f4f6;
+      border-radius: 8px;
+      font-weight: 600;
+    }
+    code {
+      background: #f3f4f6;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-family: 'Courier New', monospace;
+    }
+    .log {
+      background: #1e1e1e;
+      color: #e5e7eb;
+      padding: 15px;
+      border-radius: 5px;
+      font-family: monospace;
+      font-size: 12px;
+      max-height: 300px;
+      overflow-y: auto;
+      margin-top: 10px;
+    }
+    .log-entry {
+      margin: 3px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🔄 Test: Backup de Conversaciones Existentes</h1>
+
+    <div class="info">
+      <strong>📋 Instrucciones:</strong><br>
+      Esta herramienta verifica y respalda todas las conversaciones que ya tienes en localStorage.
+    </div>
+
+    <div class="section">
+      <h2>📊 Estado Actual</h2>
+      <div id="current-status">Cargando...</div>
+    </div>
+
+    <div class="section">
+      <h2>🔧 Acciones</h2>
+      <button class="primary-btn" onclick="checkStatus()">🔍 Verificar Estado</button>
+      <button class="success-btn" onclick="enableBackup()">✅ Activar Backup</button>
+      <button class="primary-btn" onclick="backupAll()">📦 Respaldar Todo</button>
+      <button class="danger-btn" onclick="clearResults()">🗑️ Limpiar Log</button>
+    </div>
+
+    <div id="results"></div>
+
+    <div class="section">
+      <h2>📝 Log de Operaciones</h2>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+
+  <script>
+    const BACKEND_URL = 'http://localhost:3001';
+    const STORAGE_KEY = 'claude_conversations';
+
+    function log(message, type = 'info') {
+      const logDiv = document.getElementById('log');
+      const entry = document.createElement('div');
+      entry.className = 'log-entry';
+      const timestamp = new Date().toLocaleTimeString();
+      entry.textContent = `[${timestamp}] ${message}`;
+      logDiv.appendChild(entry);
+      logDiv.scrollTop = logDiv.scrollHeight;
+      console.log(message);
+    }
+
+    function showResult(html, type = 'info') {
+      const resultsDiv = document.getElementById('results');
+      resultsDiv.innerHTML = `<div class="${type}">${html}</div>`;
+    }
+
+    function clearResults() {
+      document.getElementById('results').innerHTML = '';
+      document.getElementById('log').innerHTML = '';
+      log('Log limpiado', 'info');
+    }
+
+    async function checkStatus() {
+      log('🔍 Verificando estado del sistema...');
+
+      try {
+        // Check localStorage
+        const localData = localStorage.getItem(STORAGE_KEY);
+        const localConversations = localData ? JSON.parse(localData) : [];
+        log(`📱 Conversaciones en localStorage: ${localConversations.length}`);
+
+        // Check backend
+        const response = await fetch(`${BACKEND_URL}/api/backup/status`);
+        const status = await response.json();
+
+        log(`📁 Backup enabled: ${status.enabled}`);
+        log(`📁 Conversaciones respaldadas: ${status.stats.conversations}`);
+        log(`📁 Attachments respaldados: ${status.stats.attachments}`);
+
+        const html = `
+          <h3>📊 Estado del Sistema</h3>
+          <div class="stat">📱 En localStorage: ${localConversations.length}</div>
+          <div class="stat">📁 Respaldadas: ${status.stats.conversations}</div>
+          <div class="stat">📎 Attachments: ${status.stats.attachments}</div>
+          <br><br>
+          <strong>Estado del Backup:</strong> ${status.enabled ? '✅ ACTIVADO' : '⚪ DESACTIVADO'}
+          <br>
+          <strong>Carpeta:</strong> <code>${status.backupDir}</code>
+          <br><br>
+          ${localConversations.length > status.stats.conversations ?
+            `<div style="color: #f59e0b; font-weight: 600;">
+              ⚠️ Hay ${localConversations.length - status.stats.conversations} conversaciones SIN respaldar
+            </div>` :
+            '<div style="color: #10b981; font-weight: 600;">✅ Todas las conversaciones están respaldadas</div>'
+          }
+        `;
+
+        showResult(html, 'info');
+        document.getElementById('current-status').innerHTML = html;
+
+      } catch (error) {
+        log(`❌ Error: ${error.message}`, 'error');
+        showResult(`<strong>❌ Error:</strong> ${error.message}`, 'error');
+      }
+    }
+
+    async function enableBackup() {
+      log('🔧 Activando backup...');
+
+      try {
+        const response = await fetch(`${BACKEND_URL}/api/backup/toggle`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: true })
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+          log('✅ Backup activado correctamente');
+          showResult('<strong>✅ Backup Activado</strong><br>Ahora puedes respaldar las conversaciones.', 'success');
+          await checkStatus();
+        } else {
+          log(`❌ Error al activar: ${result.error}`, 'error');
+          showResult(`<strong>❌ Error:</strong> ${result.error}`, 'error');
+        }
+      } catch (error) {
+        log(`❌ Error: ${error.message}`, 'error');
+        showResult(`<strong>❌ Error:</strong> ${error.message}`, 'error');
+      }
+    }
+
+    async function backupAll() {
+      log('📦 Iniciando backup masivo...');
+
+      try {
+        // Get conversations from localStorage
+        const localData = localStorage.getItem(STORAGE_KEY);
+        const conversations = localData ? JSON.parse(localData) : [];
+
+        if (conversations.length === 0) {
+          log('⚠️ No hay conversaciones para respaldar');
+          showResult('<strong>⚠️ No hay conversaciones</strong><br>No hay nada que respaldar.', 'error');
+          return;
+        }
+
+        log(`📤 Enviando ${conversations.length} conversaciones al backend...`);
+
+        const response = await fetch(`${BACKEND_URL}/api/backup/backup-all`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ conversations })
+        });
+
+        const result = await response.json();
+
+        if (result.success && !result.skipped) {
+          log(`✅ Backup completado: ${result.successCount}/${result.total} exitosas`);
+          if (result.failCount > 0) {
+            log(`⚠️ Fallaron: ${result.failCount}`, 'warning');
+          }
+
+          const html = `
+            <h3>✅ Backup Completado</h3>
+            <div class="stat">✅ Exitosas: ${result.successCount}</div>
+            <div class="stat">❌ Fallidas: ${result.failCount}</div>
+            <div class="stat">📊 Total: ${result.total}</div>
+            <br><br>
+            ${result.errors ? `<strong>⚠️ Errores:</strong><br><code>${result.errors.join('<br>')}</code>` : ''}
+          `;
+
+          showResult(html, 'success');
+          await checkStatus();
+        } else if (result.skipped) {
+          log('⚠️ Backup desactivado - activar primero');
+          showResult('<strong>⚠️ Backup Desactivado</strong><br>Activa el backup primero haciendo click en "✅ Activar Backup"', 'error');
+        } else {
+          log(`❌ Error: ${result.error}`, 'error');
+          showResult(`<strong>❌ Error:</strong> ${result.error}`, 'error');
+        }
+      } catch (error) {
+        log(`❌ Error: ${error.message}`, 'error');
+        showResult(`<strong>❌ Error:</strong> ${error.message}`, 'error');
+      }
+    }
+
+    // Auto-check on load
+    window.onload = () => {
+      log('🚀 Herramienta iniciada');
+      checkStatus();
+    };
+  </script>
+</body>
+</html>

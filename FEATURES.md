@@ -1,80 +1,5 @@
 # Claude Chatbot Pro - Advanced Features Guide
 
-## PC Tools & Function Calling
-
-Claude can now interact directly with your computer through function calling! When enabled, Claude can:
-
-### Available Tools
-
-1. **Execute Bash Commands** (`execute_bash_command`)
-   - Run any bash command on your PC
-   - Examples: system updates, package installation, process management
-   - Safety features: Blocks destructive commands like `rm -rf /`
-
-2. **Search Files** (`search_files`)
-   - Find files and folders by name pattern
-   - Supports wildcards (*.txt, *.js, etc.)
-   - Configurable search depth
-
-3. **Read File** (`read_file`)
-   - Read contents of any file on your PC
-   - Full path required
-
-4. **Write File** (`write_file`)
-   - Create or overwrite files
-   - Automatically creates parent directories if needed
-
-5. **Get System Info** (`get_system_info`)
-   - OS details, CPU info, memory usage, disk space
-   - Supports: `all`, `os`, `cpu`, `memory`, `disk`
-
-6. **List Directory** (`list_directory`)
-   - List directory contents with details
-   - Shows permissions, sizes, modification times
-
-### How to Use PC Tools
-
-1. **Start the Backend Server**:
-   ```bash
-   npm run server
-   ```
-   This starts the command execution server on `localhost:3001`
-
-2. **Start the Frontend** (in a new terminal):
-   ```bash
-   npm run dev
-   ```
-
-   Or run both at once:
-   ```bash
-   npm run dev:all
-   ```
-
-3. **Enable PC Tools** in the app:
-   - Look for the "PC Tools: OFF" button in the top-right
-   - Click to toggle "PC Tools: ON"
-
-4. **Start asking Claude to perform tasks**:
-   - "Check my disk space"
-   - "Find all Python files in my home directory"
-   - "Create a new file called test.txt with hello world"
-   - "Update my system packages"
-
-### Tool Execution Flow
-
-1. You ask Claude to do something
-2. Claude decides which tool(s) to use
-3. Tool execution happens automatically
-4. Results are shown inline in the conversation
-5. Claude can see the results and continue the conversation
-
-### Safety Features
-
-- **Command Blocking**: Dangerous commands are automatically blocked
-- **Timeouts**: Commands timeout after 30 seconds
-- **Localhost Only**: Backend server only accessible from localhost
-- **Review Results**: All tool executions show command, reason, and output
-
 ## Artifacts
 
 Claude can now create artifacts - separate panels for code, documents, and other content!
@@ -138,14 +63,54 @@ def analyze_csv(file_path):
 </antArtifact>
 ```
 
+## Image Generation (DALL-E 3)
+
+Generate stunning images using OpenAI's DALL-E 3 model.
+
+### How to Use
+
+1. Enable in Advanced Settings (Sliders icon)
+2. Ask Claude to generate an image
+3. Image appears inline in the conversation
+
+### Features
+- High-quality image generation
+- Natural language prompts
+- Automatic download option
+
+## Text-to-Speech
+
+Convert any text to natural-sounding speech.
+
+### Available Voices
+- Alloy (neutral)
+- Echo (male)
+- Fable (neutral)
+- Onyx (male)
+- Nova (female)
+- Shimmer (female)
+
+### Features
+- Auto-TTS mode: Automatically read assistant responses
+- Manual generation: Generate audio for any text
+- Speed control: 0.5x to 2.0x
+- Voice selection
+
+## Web Search with Deep Research
+
+Search the web and get up-to-date information.
+
+### Features
+- Quick search: Get top results
+- Deep research: Fetch and analyze full content from top 3 pages
+- Automatic citation
+
+### How It Works
+1. Enable in Advanced Settings
+2. Ask Claude about current events or information
+3. Claude will automatically search when appropriate
+
 ## Tips for Best Results
-
-### For PC Tools
-
-1. **Be Specific**: "List files in /home/user/documents" is better than "show files"
-2. **One Step at a Time**: Let Claude complete one operation before asking for the next
-3. **Check Results**: Review tool outputs before proceeding
-4. **Safety First**: The system blocks dangerous commands, but always review what Claude wants to run
 
 ### For Artifacts
 
@@ -154,22 +119,19 @@ def analyze_csv(file_path):
 3. **Use Descriptive Titles**: Claude will generate better titles if you're specific
 4. **Test Previews**: Use HTML preview to see how pages look
 
+### For Image Generation
+
+1. **Be Descriptive**: More details = better results
+2. **Specify Style**: "photorealistic", "cartoon", "oil painting", etc.
+3. **Include Context**: Scene, lighting, mood, etc.
+
+### For Web Search
+
+1. **Use Deep Search for Complex Questions**: Enable deep search for comprehensive information
+2. **Be Specific**: Better queries = better results
+3. **Combine with Claude's Knowledge**: Claude can synthesize search results with its training
+
 ## Architecture
-
-### Backend Server (`server.js`)
-
-- Express.js server running on port 3001
-- Handles command execution safely
-- CORS enabled for localhost communication
-- File writing capabilities
-- Request logging
-
-### Tool Executor (`src/services/tools.js`)
-
-- Tool definitions for Claude
-- Safety checks for dangerous commands
-- API communication with backend
-- Execution history tracking
 
 ### Artifact Parser (`src/services/artifactParser.js`)
 
@@ -185,44 +147,13 @@ def analyze_csv(file_path):
 - Multi-turn conversations for tool execution
 - Artifact content handling
 
-## Security Considerations
+### AI Generation Tools (`src/services/aiGenerationTools.js`)
 
-### For Personal Use
-
-The current setup is perfect for personal use on your own computer:
-- Backend server only accessible from localhost
-- Command safety checks in place
-- All operations logged
-- Full visibility into what Claude executes
-
-### For Production/Public Deployment
-
-If deploying publicly, implement:
-1. **Authentication**: User login and session management
-2. **Authorization**: Per-user command restrictions
-3. **Rate Limiting**: Prevent abuse
-4. **Audit Logs**: Track all operations
-5. **Sandboxing**: Run commands in isolated containers
-6. **Command Whitelist**: Only allow specific safe commands
+- DALL-E 3 image generation
+- TTS audio generation
+- Web search with deep research mode
 
 ## Troubleshooting
-
-### PC Tools Not Working
-
-1. **Server not running**:
-   ```bash
-   npm run server
-   ```
-   Should show: "Command execution server running on http://localhost:3001"
-
-2. **Connection errors**:
-   - Check if backend is running: `curl http://localhost:3001/health`
-   - Restart both frontend and backend
-
-3. **Commands failing**:
-   - Check backend console for error messages
-   - Ensure you have permissions for the operation
-   - Try the command manually in terminal first
 
 ### Artifacts Not Showing
 
@@ -236,27 +167,43 @@ If deploying publicly, implement:
    - Check browser console for iframe errors
    - Some HTML may require external resources
 
+### Image Generation Not Working
+
+1. Check that OpenAI API key is configured
+2. Ensure image generation is enabled in Advanced Settings
+3. Check browser console for errors
+
+### TTS Not Working
+
+1. Check that OpenAI API key is configured
+2. Check browser's audio permissions
+3. Try different voice/speed settings
+
+### Web Search Not Working
+
+1. Check internet connection
+2. Try simpler queries first
+3. Check browser console for errors
+
 ## Future Enhancements
 
 Potential additions:
-- More tools (database queries, API calls, etc.)
 - Interactive artifact editing
 - Multi-artifact view
 - Artifact versioning
-- Command approval workflow
-- Docker integration for safer execution
 - More artifact types (Mermaid diagrams, SVG, etc.)
+- Video generation
+- More AI model integrations
 
 ## Contributing
 
-Have ideas for new tools or artifact types? Contributions welcome!
+Have ideas for new features or artifact types? Contributions welcome!
 
-1. Add tool definition in `src/services/tools.js`
-2. Add backend handler in `server.js` (if needed)
-3. Update documentation
-4. Test thoroughly
-5. Submit pull request
+1. Add feature implementation
+2. Update documentation
+3. Test thoroughly
+4. Submit pull request
 
 ---
 
-**Remember**: With great power comes great responsibility. PC Tools can execute any command you approve. Always review what Claude wants to run before enabling tools!
+**Enjoy using Claude Chatbot Pro!**

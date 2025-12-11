@@ -3,9 +3,8 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { vscDarkPlus } from 'react-syntax-highlighter/dist/esm/styles/prism';
-import { User, Bot, Image, FileText, Copy, Check, Volume2, Edit2, RotateCw } from 'lucide-react';
-import ArtifactButton from './ArtifactButton';
-import { parseArtifacts } from '../services/artifactParser';
+import { User, Bot, Image, FileText, Copy, Check, Volume2, Edit2, RotateCw, Trash2 } from 'lucide-react';
+import ArtifactIcon from './ArtifactIcon';
 import '../styles/ChatMessage.css';
 
 // Code block component with copy button
@@ -53,11 +52,14 @@ const ChatMessage = ({
   onArtifactClick,
   onEdit,
   onRegenerate,
+  onDelete,
   isLastAssistantMessage = false
 }) => {
   const isUser = message.role === 'user';
   const [showActions, setShowActions] = useState(false);
   const [showInlineArtifact, setShowInlineArtifact] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   // Extract text content (memoized to avoid recalculation)
   const text = useMemo(() => {
@@ -66,22 +68,15 @@ const ChatMessage = ({
       : message.content[0]?.text || '';
   }, [message.content]);
 
-  // Detect artifacts in message (memoized to avoid expensive regex on every render)
-  const artifacts = useMemo(() => {
-    return !isUser ? parseArtifacts(text) : [];
-  }, [isUser, text]);
+  // Use artifact stored in message (from App.jsx artifact detection)
+  const artifact = message.artifact;
+  const hasArtifact = !!artifact && !isUser;
 
-  const hasArtifacts = artifacts.length > 0;
-
-  // Check if artifact is large enough to auto-open panel
-  const isArtifactLarge = (artifact) => {
-    if (!artifact || !artifact.content) return false;
-
-    const lines = artifact.content.split('\n').length;
-    const chars = artifact.content.length;
-
-    // Consider large if more than 20 lines or more than 500 characters
-    return lines > 20 || chars > 500;
+  // Handle copy message
+  const handleCopyMessage = () => {
+    navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
   const renderContent = () => {
@@ -136,6 +131,14 @@ const ChatMessage = ({
               </code>
             );
           },
+          a({ node, children, href, ...props }) {
+            // Open all links in new tab
+            return (
+              <a href={href} target="_blank" rel="noopener noreferrer" {...props}>
+                {children}
+              </a>
+            );
+          },
         }}
       >
         {text}
@@ -173,39 +176,26 @@ const ChatMessage = ({
             </audio>
           </div>
         )}
-        {hasArtifacts && !isStreaming && (
-          <div className="artifact-container">
-            <ArtifactButton
-              artifact={artifacts[0]}
-              onClick={() => {
-                const artifact = artifacts[0];
-                // Only open panel for large artifacts
-                if (isArtifactLarge(artifact)) {
-                  onArtifactClick && onArtifactClick(artifact);
-                } else {
-                  // Toggle inline view for small artifacts
-                  setShowInlineArtifact(!showInlineArtifact);
-                }
-              }}
-            />
-            {!isArtifactLarge(artifacts[0]) && (
-              <span className="artifact-size-badge">
-                {showInlineArtifact ? 'Hide' : 'Show'} snippet
-              </span>
-            )}
-          </div>
-        )}
-        {/* Inline artifact view for small snippets */}
-        {hasArtifacts && !isStreaming && showInlineArtifact && !isArtifactLarge(artifacts[0]) && (
-          <div className="inline-artifact">
-            <CodeBlock language={artifacts[0].language || 'text'}>
-              {artifacts[0].content}
-            </CodeBlock>
-          </div>
+        {/* Show artifact icon for code artifacts (click to open panel) */}
+        {hasArtifact && !isStreaming && (
+          <ArtifactIcon
+            artifact={artifact}
+            onClick={() => onArtifactClick && onArtifactClick(artifact)}
+          />
         )}
         {/* Message actions */}
-        {!isStreaming && showActions && (
+        {!isStreaming && showActions && !showDeleteConfirm && (
           <div className="message-actions">
+            {!isUser && (
+              <button
+                className="message-action-btn"
+                onClick={handleCopyMessage}
+                title={copied ? "Copied!" : "Copy message"}
+              >
+                {copied ? <Check size={14} /> : <Copy size={14} />}
+                <span>{copied ? 'Copied!' : 'Copy'}</span>
+              </button>
+            )}
             {isUser && onEdit && (
               <button
                 className="message-action-btn"
@@ -214,6 +204,16 @@ const ChatMessage = ({
               >
                 <Edit2 size={14} />
                 <span>Edit</span>
+              </button>
+            )}
+            {isUser && onDelete && (
+              <button
+                className="message-action-btn message-delete-btn"
+                onClick={() => setShowDeleteConfirm(true)}
+                title="Delete message"
+              >
+                <Trash2 size={14} />
+                <span>Delete</span>
               </button>
             )}
             {!isUser && isLastAssistantMessage && onRegenerate && (
@@ -226,6 +226,30 @@ const ChatMessage = ({
                 <span>Regenerate</span>
               </button>
             )}
+          </div>
+        )}
+        {/* Delete confirmation */}
+        {!isStreaming && showDeleteConfirm && (
+          <div className="message-delete-confirm">
+            <span>Delete this message and all after it?</span>
+            <div className="message-delete-actions">
+              <button
+                className="message-action-btn"
+                onClick={() => setShowDeleteConfirm(false)}
+              >
+                Cancel
+              </button>
+              <button
+                className="message-action-btn message-delete-btn-confirm"
+                onClick={() => {
+                  onDelete(message);
+                  setShowDeleteConfirm(false);
+                }}
+              >
+                <Trash2 size={14} />
+                Delete
+              </button>
+            </div>
           </div>
         )}
       </div>

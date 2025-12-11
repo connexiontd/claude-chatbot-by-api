@@ -1,24 +1,36 @@
 import Anthropic from '@anthropic-ai/sdk';
 
 export class ClaudeService {
-  constructor(apiKey, model = 'claude-sonnet-4-20250514') {
+  constructor(apiKey, model = 'claude-sonnet-4-20250514', temperature = 1.0, topP = 1.0) {
     this.client = new Anthropic({
       apiKey: apiKey,
       dangerouslyAllowBrowser: true // Note: For production, use a backend proxy
     });
     this.model = model;
+    this.temperature = temperature;
+    this.topP = topP;
   }
 
   setModel(model) {
     this.model = model;
   }
 
-  async *streamMessage(messages, systemPrompt = null, tools = null, signal = null) {
+  setTemperature(temperature) {
+    this.temperature = temperature;
+  }
+
+  setTopP(topP) {
+    this.topP = topP;
+  }
+
+  async *streamMessage(messages, systemPrompt = null, tools = null, signal = null, thinking = null) {
     try {
       const params = {
         model: this.model,
-        max_tokens: 8096,
+        max_tokens: 32000,
         messages: messages,
+        temperature: this.temperature,
+        top_p: this.topP,
       };
 
       if (systemPrompt) {
@@ -27,6 +39,11 @@ export class ClaudeService {
 
       if (tools && tools.length > 0) {
         params.tools = tools;
+      }
+
+      // Enable extended thinking if requested
+      if (thinking) {
+        params.thinking = thinking;
       }
 
       const stream = await this.client.messages.stream(params);
@@ -49,6 +66,12 @@ export class ClaudeService {
               id: chunk.content_block.id,
               name: chunk.content_block.name
             };
+          } else if (chunk.content_block.type === 'thinking') {
+            // Thinking block started - can be displayed to user
+            yield {
+              type: 'thinking_start',
+              content: ''
+            };
           }
         }
       }
@@ -66,8 +89,10 @@ export class ClaudeService {
     try {
       const params = {
         model: this.model,
-        max_tokens: 8096,
+        max_tokens: 32000,
         messages: messages,
+        temperature: this.temperature,
+        top_p: this.topP,
       };
 
       if (systemPrompt) {
@@ -95,16 +120,69 @@ export class ClaudeService {
     });
   }
 
+  // Get proper MIME type based on file extension
+  getMimeType(file) {
+    const ext = file.name.split('.').pop()?.toLowerCase();
+    const mimeTypes = {
+      // Text formats
+      'txt': 'text/plain',
+      'csv': 'text/csv',
+      'html': 'text/html',
+      'htm': 'text/html',
+      'xml': 'text/xml',
+      'json': 'application/json',
+      'md': 'text/markdown',
+
+      // Microsoft Office
+      'doc': 'application/msword',
+      'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'xls': 'application/vnd.ms-excel',
+      'xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'ppt': 'application/vnd.ms-powerpoint',
+      'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+
+      // OpenDocument
+      'odt': 'application/vnd.oasis.opendocument.text',
+      'ods': 'application/vnd.oasis.opendocument.spreadsheet',
+      'odp': 'application/vnd.oasis.opendocument.presentation',
+
+      // Other
+      'pdf': 'application/pdf',
+      'rtf': 'application/rtf',
+    };
+
+    return file.type || mimeTypes[ext] || 'application/octet-stream';
+  }
+
+  // Read text file content
+  async fileToText(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsText(file);
+    });
+  }
+
+  // Check if file is a text-based format
+  isTextBasedFile(file) {
+    const ext = file.name.split('.').pop()?.toLowerCase();
+    const textExtensions = ['txt', 'csv', 'json', 'md', 'xml', 'html', 'htm', 'rtf'];
+    return textExtensions.includes(ext);
+  }
+
   // Prepare message with file attachments
   async prepareMessageWithFiles(text, files) {
     const content = [];
+    let textContent = text || '';
 
-    // Add file content first
+    // Process files
     for (const file of files) {
-      const base64 = await this.fileToBase64(file);
-      const mediaType = file.type || 'application/octet-stream';
+      const mediaType = this.getMimeType(file);
 
       if (file.type.startsWith('image/')) {
+        // Images: send as image attachments
+        const base64 = await this.fileToBase64(file);
         content.push({
           type: 'image',
           source: {
@@ -113,8 +191,9 @@ export class ClaudeService {
             data: base64,
           },
         });
-      } else {
-        // For documents, Claude expects them as document type
+      } else if (mediaType === 'application/pdf') {
+        // PDFs: send as document attachments (only format Claude supports as document)
+        const base64 = await this.fileToBase64(file);
         content.push({
           type: 'document',
           source: {
@@ -123,14 +202,22 @@ export class ClaudeService {
             data: base64,
           },
         });
+      } else if (this.isTextBasedFile(file)) {
+        // Text-based files: read and include in text content
+        const fileContent = await this.fileToText(file);
+        textContent += `\n\n<file name="${file.name}">\n${fileContent}\n</file>`;
+      } else {
+        // Other document formats (DOC, DOCX, XLS, XLSX, etc.) are not supported by Claude API
+        console.warn(`File type not supported: ${file.name} (${mediaType}). Only images, PDFs, and text files are supported.`);
+        textContent += `\n\n[Note: File "${file.name}" could not be processed - unsupported format. Please convert to PDF or a text format.]`;
       }
     }
 
-    // Add text content
-    if (text) {
+    // Add combined text content
+    if (textContent) {
       content.push({
         type: 'text',
-        text: text,
+        text: textContent,
       });
     }
 

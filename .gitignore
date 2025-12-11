@@ -1,43 +1,46 @@
+# Environment variables
+.env
+.env.local
+.env.*.local
+*.env
+!.env.example
+
 # Dependencies
 node_modules/
-/.pnp
-.pnp.js
-
-# Testing
-/coverage
-
-# Production
-/dist
-/build
-
-# Misc
-.DS_Store
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-
-# Logs
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-logs/*.log
+
+# Build outputs
+dist/
+build/
+*.tsbuildinfo
+
+# Logs
 logs/
+*.log
 
-# Editor directories and files
-.vscode/*
-!.vscode/extensions.json
-.idea
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-*.sw?
+# OS
+.DS_Store
+Thumbs.db
+._*
 
-# Local storage (contains API keys - DO NOT COMMIT)
-localStorage.json
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
 
-# Temporary files
-*.tmp
-*.temp
-.cache/
+# Data and backups
+data/
+backups/
+*_backup_*/
+
+# Google Cloud
+.gcloudignore
+service-account*.json
+*.key.json
+
+# Test files
+debug-*.html
+check-*.js
